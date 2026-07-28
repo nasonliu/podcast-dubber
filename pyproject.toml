@@ -5,10 +5,26 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "podcast-dubber"
 version = "0.1.0"
-description = "Rights-aware English podcast to Mandarin dubbing workflow powered by Alibaba Qwen"
+description = "Local-first, speaker-aware English podcast to Mandarin dubbing workflow"
 readme = "README.md"
 requires-python = ">=3.9"
+license = {file = "LICENSE"}
+authors = [{name = "nasonliu"}]
+keywords = ["podcast", "dubbing", "speech", "translation", "qwen", "deepseek"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "License :: OSI Approved :: MIT License",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.9",
+  "Topic :: Multimedia :: Sound/Audio :: Speech",
+]
 dependencies = []
+
+[project.urls]
+Homepage = "https://github.com/nasonliu/podcast-dubber"
+Documentation = "https://github.com/nasonliu/podcast-dubber/tree/main/docs"
+Issues = "https://github.com/nasonliu/podcast-dubber/issues"
+Source = "https://github.com/nasonliu/podcast-dubber"
 
 [project.optional-dependencies]
 separation = ["demucs>=4,<5"]
