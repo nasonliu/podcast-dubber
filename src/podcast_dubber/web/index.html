@@ -13,394 +13,457 @@
     <div class="ambient ambient-two" aria-hidden="true"></div>
     <div class="ambient-grid" aria-hidden="true"></div>
 
-    <header class="topbar">
-      <a class="brand" href="#top" aria-label="回声译制台首页">
-        <span class="brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-            <path d="M4 10v4"/><path d="M8.5 7v10"/><path d="M13 4v16"/><path d="M17.5 8v8"/><path d="M21 11v2"/>
-          </svg>
-        </span>
-        <span class="brand-name">回声译制台<small>Podcast Dubber</small></span>
-      </a>
-      <div class="top-actions">
-        <div class="local-badge"><span></span>仅在这台电脑运行</div>
-        <button id="open-settings" class="settings-button" type="button">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <circle cx="12" cy="12" r="3.2"/>
-            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08A1.7 1.7 0 0 0 10.12 3V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"/>
-          </svg>
-          设置
-        </button>
-      </div>
-    </header>
+    <div class="app">
+      <aside class="sidebar" aria-label="侧边导航">
+        <a class="brand" href="#/discover" aria-label="回声译制台">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+              <path d="M4 10v4"/><path d="M8.5 7v10"/><path d="M13 4v16"/><path d="M17.5 8v8"/><path d="M21 11v2"/>
+            </svg>
+          </span>
+          <span class="brand-name">回声译制台<small>Podcast Dubber</small></span>
+        </a>
 
-    <dialog id="settings-dialog" aria-labelledby="settings-title">
-      <div class="settings-shell">
-        <header class="settings-head">
-          <div>
-            <p class="section-kicker">本机设置中心</p>
-            <h2 id="settings-title">模型与制作默认值</h2>
-            <span>密钥不回显；普通设置只保存在这台电脑。</span>
+        <nav class="nav" aria-label="主导航">
+          <a class="nav-item" href="#/discover" data-view="discover">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/><circle cx="6" cy="18" r="1.6" fill="currentColor" stroke="none"/></svg>
+            <span class="nav-label">发现</span>
+          </a>
+          <a class="nav-item" href="#/episodes" data-view="episodes">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13"/><path d="M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>
+            <span class="nav-label">选集</span>
+          </a>
+          <a class="nav-item" href="#/studio" data-view="studio">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M4 10v4"/><path d="M9 6v12"/><path d="M14 9v6"/><path d="M19 5v14"/></svg>
+            <span class="nav-label">制作</span>
+            <span id="nav-studio-dot" class="nav-dot hidden" aria-label="有任务在进行"></span>
+          </a>
+          <a class="nav-item" href="#/library" data-view="library">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+            <span class="nav-label">作品</span>
+          </a>
+          <a class="nav-item" href="#/settings" data-view="settings">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3.2"/>
+              <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08A1.7 1.7 0 0 0 10.12 3V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"/>
+            </svg>
+            <span class="nav-label">设置</span>
+          </a>
+        </nav>
+
+        <div class="sidebar-status">
+          <div class="status-row">
+            <span id="sidebar-ffmpeg-dot" class="status-dot"></span>
+            <span id="sidebar-ffmpeg-text">正在检测 FFmpeg…</span>
           </div>
-          <button id="close-settings" class="dialog-close" type="button" aria-label="关闭设置">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-          </button>
-        </header>
-        <form id="settings-form">
-          <div class="config-grid settings-grid">
-            <fieldset class="panel credentials-panel">
-              <legend>模型与密钥</legend>
-              <p class="panel-note">可仅在本次运行内存中使用，或保存到系统安全存储（Windows DPAPI / macOS 钥匙串）。</p>
-              <label>千问 API Key <span id="qwen-key-status" class="key-status">未设置</span>
-                <input id="qwen-key" type="password" autocomplete="new-password" placeholder="sk-ws-…">
-              </label>
-              <label>千问 Workspace Host
-                <input id="qwen-host" type="text" autocomplete="off" placeholder="你的工作空间域名（自动补 /api/v1）">
-              </label>
-              <div class="connection-row">
-                <button id="test-qwen" class="connection-button" type="button">测试千问连接</button>
-                <span id="qwen-test-result" class="connection-result" role="status"></span>
+          <div class="status-row">
+            <span class="status-dot mint"></span>
+            <span>仅在这台电脑运行</span>
+          </div>
+        </div>
+      </aside>
+
+      <main class="content">
+        <!-- ========== 屏 1：发现 ========== -->
+        <section id="view-discover" class="view" aria-labelledby="discover-title">
+          <header class="view-head">
+            <p class="section-kicker">DISCOVER</p>
+            <h1 id="discover-title">发现</h1>
+            <p class="view-note">添加播客 RSS，或从热门榜和搜索里挑一档节目。选中节目后会读取它的最新单集。</p>
+          </header>
+
+          <form id="rss-form" class="rss-bar">
+            <label class="sr-only" for="rss-url">播客 RSS 地址</label>
+            <svg class="rss-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/><circle cx="6" cy="18" r="1.6" fill="currentColor" stroke="none"/></svg>
+            <input id="rss-url" name="rss-url" type="url" required placeholder="粘贴播客 RSS 地址，例如 https://example.com/feed.xml" autocomplete="url">
+            <button id="rss-submit" type="submit"><span>添加播客</span><b aria-hidden="true">→</b></button>
+          </form>
+          <div id="rss-message" class="form-message" role="status"></div>
+
+          <div id="saved-feeds-section" class="saved-feeds hidden" aria-labelledby="saved-feeds-title">
+            <div class="saved-feeds-head">
+              <h2 id="saved-feeds-title">已保存播客</h2>
+              <span>点击刷新最新单集</span>
+            </div>
+            <div id="saved-feed-list" class="saved-feed-list"></div>
+          </div>
+
+          <div class="discovery-panel">
+            <div class="discovery-toolbar">
+              <form id="discovery-search-form" class="discovery-search">
+                <label class="sr-only" for="discovery-query">搜索英文播客</label>
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+                <input id="discovery-query" type="search" minlength="2" maxlength="100" placeholder="搜索节目或作者，例如 Serial、NPR…" autocomplete="off">
+                <button id="discovery-search-submit" type="submit">搜索</button>
+              </form>
+              <div class="discovery-chart-controls">
+                <label for="discovery-country">热门地区</label>
+                <select id="discovery-country">
+                  <option value="us">美国</option>
+                  <option value="gb">英国</option>
+                  <option value="ca">加拿大</option>
+                  <option value="au">澳大利亚</option>
+                </select>
+                <button id="discovery-top" type="button">刷新热门榜</button>
               </div>
-              <div class="field-row">
-                <label>译配模型
-                  <select id="translation-provider">
-                    <option value="deepseek">DeepSeek</option>
-                    <option value="qwen">阿里千问</option>
-                  </select>
-                </label>
-                <label>型号
-                  <select id="translation-model"></select>
-                </label>
-              </div>
-              <div id="deepseek-fields">
-                <label>DeepSeek API Key <span id="deepseek-key-status" class="key-status">未设置</span>
-                  <input id="deepseek-key" type="password" autocomplete="new-password" placeholder="sk-…">
-                </label>
-                <label>DeepSeek API Host
-                  <input id="deepseek-host" type="text" value="https://api.deepseek.com" autocomplete="off">
-                </label>
-                <div class="connection-row">
-                  <button id="test-deepseek" class="connection-button" type="button">测试 DeepSeek 连接</button>
-                  <span id="deepseek-test-result" class="connection-result" role="status"></span>
+            </div>
+            <div class="discovery-result-head">
+              <strong id="discovery-result-title">热门节目</strong>
+              <span id="discovery-message" role="status" aria-live="polite">正在读取热门榜…</span>
+            </div>
+            <div id="discovery-list" class="discovery-list" role="list" aria-label="英文播客发现结果"></div>
+            <p class="discovery-attribution">热门榜来源于 Apple Podcasts；节目搜索由 Podcast Index 提供。节目资料与 RSS 归节目发布方所有。</p>
+          </div>
+        </section>
+
+        <!-- ========== 屏 2：选集 ========== -->
+        <section id="view-episodes" class="view hidden" aria-labelledby="feed-title">
+          <header class="view-head">
+            <p class="section-kicker">EPISODES</p>
+            <h1 id="feed-title">选集</h1>
+            <p class="view-note">勾选多期可批量译配；点击某一期可试听原版并单独译配。</p>
+          </header>
+
+          <div id="episodes-empty" class="empty-panel">
+            <p>还没有读取任何节目。</p>
+            <a class="text-button" href="#/discover">去「发现」添加播客</a>
+          </div>
+
+          <div id="episodes-content" class="feed-layout hidden">
+            <aside class="feed-card">
+              <img id="feed-image" class="feed-image hidden" alt="">
+              <div class="feed-monogram" id="feed-monogram" aria-hidden="true">P</div>
+              <p id="feed-name">—</p>
+              <span id="feed-description">—</span>
+            </aside>
+            <div class="episode-browser">
+              <div class="episode-tools">
+                <label for="episode-search">共 <strong id="episode-count">0</strong> 期</label>
+                <div class="episode-tools-actions">
+                  <button id="episode-select-all" class="tool-button" type="button">全选</button>
+                  <button id="episode-select-none" class="tool-button" type="button">清空</button>
+                  <input id="episode-search" type="search" placeholder="搜索标题…">
                 </div>
               </div>
-            </fieldset>
-
-            <fieldset class="panel voice-panel">
-              <legend>说话人听感</legend>
-              <p class="panel-note">先识别不同说话人，再按各自音高和节奏匹配系统声线；这是听感匹配，不判断真人身份。</p>
-              <label class="loudness-toggle">
-                <input id="speaker-diarization-enabled" type="checkbox" checked>
-                <span><strong>自动区分不同说话人</strong><small>使用阿里 Fun-ASR；同一角色全片保持同一声线</small></span>
-              </label>
-              <label>预计说话人数
-                <select id="expected-speakers">
-                  <option value="0">自动估计</option>
-                  <option value="2">2 人</option>
-                  <option value="3">3 人</option>
-                  <option value="4">4 人</option>
-                  <option value="5">5 人</option>
-                  <option value="6">6 人</option>
-                  <option value="7">7 人</option>
-                  <option value="8">8 人</option>
-                </select>
-              </label>
-              <label>主要说话人
-                <select id="voice-primary"></select>
-              </label>
-              <label>第二说话人
-                <select id="voice-secondary"></select>
-              </label>
-              <div class="voice-note">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>
-                <p>自动模式会参考音高、语速和能量。也可以手动选接近的年龄层与音色。</p>
-              </div>
-              <div class="range-field">
-                <label for="tts-speech-rate">全片中文语速</label><output id="tts-speech-rate-value">1.00×</output>
-                <input id="tts-speech-rate" type="range" min="0.8" max="1.2" step="0.05" value="1">
-              </div>
-              <label class="loudness-toggle">
-                <input id="preserve-tts-speed" type="checkbox" checked>
-                <span><strong>统一中文节奏</strong><small>不按英文窗口硬拉伸；仅以全片中位节奏做最多 ±15% 的音高保持校正</small></span>
-              </label>
-            </fieldset>
-
-            <fieldset class="panel mix-panel">
-              <legend>混音与分离</legend>
-              <p class="panel-note">分离仅用于说话人和表达分析；成品始终保留完整原播客，并在中文出现时平滑避让。</p>
-              <label class="loudness-toggle">
-                <input id="voice-loudness-enabled" type="checkbox" checked>
-                <span><strong>统一中文人声响度</strong><small>两遍 EBU R128 扫描，避免配音整体过小或忽大忽小</small></span>
-              </label>
-              <div class="range-field">
-                <label for="voice-target-lufs">目标人声响度</label><output id="voice-target-lufs-value">-18 LUFS</output>
-                <input id="voice-target-lufs" type="range" min="-24" max="-14" step="1" value="-18">
-              </div>
-              <div class="range-field">
-                <label for="voice-true-peak-db">人声真峰值</label><output id="voice-true-peak-db-value">-1.5 dBTP</output>
-                <input id="voice-true-peak-db" type="range" min="-4" max="-0.5" step="0.5" value="-1.5">
-              </div>
-              <div class="range-field">
-                <label for="voice-volume">中文人声</label><output id="voice-volume-value">110%</output>
-                <input id="voice-volume" type="range" min="0" max="2" step="0.05" value="1.1">
-              </div>
-              <div class="range-field">
-                <label for="background-volume">原播客整轨</label><output id="background-volume-value">100%</output>
-                <input id="background-volume" type="range" min="0" max="2" step="0.05" value="1">
-              </div>
-              <div class="range-field">
-                <label for="original-ducking-level">中文出现时原声保留</label><output id="original-ducking-level-value">10%</output>
-                <input id="original-ducking-level" type="range" min="0" max="0.8" step="0.02" value="0.10">
-              </div>
-              <div class="range-field">
-                <label for="duck-fade-seconds">原声淡入淡出</label><output id="duck-fade-seconds-value">0.35 秒</output>
-                <input id="duck-fade-seconds" type="range" min="0.1" max="1" step="0.05" value="0.35">
-              </div>
-              <div class="range-field">
-                <label for="limiter">峰值限制</label><output id="limiter-value">85%</output>
-                <input id="limiter" type="range" min="0.5" max="1" step="0.01" value="0.85">
-              </div>
-              <label>分析用人声分离
-                <select id="separation">
-                  <option value="auto">自动选择（推荐）</option>
-                  <option value="demucs">Demucs 高质量</option>
-                  <option value="center-cancel">中央声道抵消</option>
-                  <option value="frequency-gate">频段保留</option>
-                  <option value="silence">不保留原背景</option>
-                </select>
-              </label>
-            </fieldset>
-          </div>
-          <label class="keychain-check">
-            <input id="save-keychain" type="checkbox">
-            <span><strong>保存新输入的密钥到系统安全存储</strong><small>不勾选则只在本次服务运行期间保存在内存。</small></span>
-          </label>
-          <div class="settings-footer">
-            <button id="clear-keys" class="danger-button" type="button">清除已保存密钥</button>
-            <span id="settings-message" role="status"></span>
-            <button id="settings-cancel" class="secondary-button" type="button">取消</button>
-            <button id="save-settings" class="save-button" type="submit">保存设置</button>
-          </div>
-        </form>
-      </div>
-    </dialog>
-
-    <main id="top">
-      <section class="hero">
-        <div class="hero-glow" aria-hidden="true"></div>
-        <div class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>ENGLISH → 中文播客</div>
-        <h1>给一条 RSS，<br><em>做出你的中文版本。</em></h1>
-        <p>选一期英文播客，自动完成转写、译配、中文配音、时间轴对齐和原音效混音。密钥只在当前任务的内存里停留。</p>
-        <form id="rss-form" class="rss-bar">
-          <label class="sr-only" for="rss-url">播客 RSS 地址</label>
-          <svg class="rss-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/><circle cx="6" cy="18" r="1.6" fill="currentColor" stroke="none"/></svg>
-          <input id="rss-url" name="rss-url" type="url" required placeholder="https://example.com/podcast/feed.xml" autocomplete="url">
-          <button id="rss-submit" type="submit"><span>读取节目</span><b aria-hidden="true">→</b></button>
-        </form>
-        <div id="rss-message" class="form-message" role="status"></div>
-        <div id="saved-feeds-section" class="saved-feeds hidden" aria-labelledby="saved-feeds-title">
-          <div class="saved-feeds-head">
-            <h2 id="saved-feeds-title">已保存播客</h2>
-            <span>选择后自动刷新最新单集</span>
-          </div>
-          <div id="saved-feed-list" class="saved-feed-list"></div>
-        </div>
-      </section>
-
-      <section id="discovery-section" class="workspace discovery-workspace" aria-labelledby="discovery-title" aria-busy="false">
-        <div class="section-head compact discovery-head">
-          <span class="step-number"><i aria-hidden="true"></i>发现</span>
-          <div>
-            <p class="section-kicker">POPULAR ENGLISH PODCASTS</p>
-            <h2 id="discovery-title">发现英文播客</h2>
-            <p class="discovery-note">浏览热门节目或搜索节目名称；只有点击节目后才会读取该节目的 RSS。</p>
-          </div>
-        </div>
-        <div class="discovery-panel">
-          <div class="discovery-toolbar">
-            <form id="discovery-search-form" class="discovery-search">
-              <label class="sr-only" for="discovery-query">搜索英文播客</label>
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
-              <input id="discovery-query" type="search" minlength="2" maxlength="100" placeholder="搜索节目或作者，例如 Serial、NPR…" autocomplete="off">
-              <button id="discovery-search-submit" type="submit">搜索</button>
-            </form>
-            <div class="discovery-chart-controls">
-              <label for="discovery-country">热门地区</label>
-              <select id="discovery-country">
-                <option value="us">美国</option>
-                <option value="gb">英国</option>
-                <option value="ca">加拿大</option>
-                <option value="au">澳大利亚</option>
-              </select>
-              <button id="discovery-top" type="button">查看热门榜</button>
+              <div id="episode-list" class="episode-list" role="list" aria-label="播客单集"></div>
             </div>
           </div>
-          <div class="discovery-result-head">
-            <strong id="discovery-result-title">热门节目</strong>
-            <span id="discovery-message" role="status" aria-live="polite">正在读取热门榜…</span>
-          </div>
-          <div id="discovery-list" class="discovery-list" role="list" aria-label="英文播客发现结果"></div>
-          <p class="discovery-attribution">热门榜来源于 Apple Podcasts；节目搜索由 Podcast Index 提供。节目资料与 RSS 归节目发布方所有。</p>
-        </div>
-      </section>
 
-      <section id="feed-section" class="workspace hidden" aria-labelledby="feed-title">
-        <div class="section-head">
-          <span class="step-number"><i aria-hidden="true"></i>01</span>
-          <div>
-            <p class="section-kicker">选择原节目</p>
-            <h2 id="feed-title">播客单集</h2>
-          </div>
-        </div>
-        <div class="feed-layout">
-          <aside class="feed-card">
-            <img id="feed-image" class="feed-image hidden" alt="">
-            <div class="feed-monogram" id="feed-monogram" aria-hidden="true">P</div>
-            <p id="feed-name">—</p>
-            <span id="feed-description">—</span>
-          </aside>
-          <div class="episode-browser">
-            <div class="episode-tools">
-              <label for="episode-search">共 <strong id="episode-count">0</strong> 期</label>
-              <input id="episode-search" type="search" placeholder="搜索标题…">
-            </div>
-            <div id="episode-list" class="episode-list" role="listbox" aria-label="播客单集"></div>
-          </div>
-        </div>
-      </section>
-
-      <section id="selection-section" class="workspace hidden" aria-labelledby="selection-title">
-        <div class="section-head">
-          <span class="step-number"><i aria-hidden="true"></i>02</span>
-          <div>
-            <p class="section-kicker">确认与试听</p>
-            <h2 id="selection-title">已选单集</h2>
-          </div>
-        </div>
-        <article class="selected-episode">
-          <div>
-            <p id="selected-date" class="episode-date"></p>
-            <h3 id="selected-title"></h3>
-            <p id="selected-description"></p>
-          </div>
-          <div class="audio-card">
-            <span class="audio-card-label">原版试听</span>
-            <audio id="source-audio" controls preload="none"></audio>
-          </div>
-        </article>
-      </section>
-
-      <section id="config-section" class="workspace hidden" aria-labelledby="config-title">
-        <div class="section-head">
-          <span class="step-number"><i aria-hidden="true"></i>03</span>
-          <div>
-            <p class="section-kicker">推荐配置</p>
-            <h2 id="config-title">决定成品听感</h2>
-          </div>
-        </div>
-
-        <div class="preset-grid" role="group" aria-label="混音预设">
-          <button class="preset active" type="button" data-preset="balanced">
-            <span class="preset-icon">◎</span>
-            <strong>均衡保真 <b>推荐</b></strong>
-            <small>对白清楚，同时保留音乐和现场感</small>
-          </button>
-          <button class="preset" type="button" data-preset="dialogue">
-            <span class="preset-icon">◒</span>
-            <strong>对白优先</strong>
-            <small>适合访谈、知识和信息密度高的节目</small>
-          </button>
-          <button class="preset" type="button" data-preset="ambience">
-            <span class="preset-icon">≋</span>
-            <strong>沉浸现场</strong>
-            <small>更突出音乐、环境和转场音效</small>
-          </button>
-        </div>
-
-        <div class="settings-summary">
-          <div><span>译配模型</span><strong id="summary-model">DeepSeek V4 Flash</strong></div>
-          <div><span>主声线</span><strong id="summary-voice">自动听感匹配</strong></div>
-          <div><span>混音</span><strong id="summary-mix">人声 110% · 背景 95%</strong></div>
-          <button id="edit-settings" type="button">调整详细设置</button>
-        </div>
-
-        <label class="rights-check">
-          <input id="rights-confirmed" type="checkbox">
-          <span>我确认自己拥有该录音，或其许可允许我制作这个仅供个人使用的中文译配版本。</span>
-        </label>
-        <button id="start-job" class="start-button" type="button">
-          <span>开始制作中文版本</span><b aria-hidden="true">→</b>
-        </button>
-        <div id="start-message" class="form-message" role="alert"></div>
-      </section>
-
-      <section id="progress-section" class="workspace hidden" aria-labelledby="progress-title">
-        <div class="section-head">
-          <span class="step-number"><i aria-hidden="true"></i>04</span>
-          <div>
-            <p class="section-kicker">制作进度</p>
-            <h2 id="progress-title">正在处理</h2>
-          </div>
-        </div>
-        <article class="progress-card">
-          <div class="progress-topline">
-            <div><span id="job-status-dot"></span><strong id="job-message">准备中</strong></div>
-            <b id="job-percent">0%</b>
-          </div>
-          <ol id="job-stage-tracker" class="stage-tracker" aria-label="制作阶段"></ol>
-          <div class="overall-caption"><span>总体进度</span><span id="job-completed-count">0/8 个阶段</span></div>
-          <div id="overall-progress" class="progress-track" role="progressbar" aria-label="总体进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progress-bar"></i></div>
-          <section class="stage-detail" aria-labelledby="job-stage-name">
-            <div class="stage-detail-head">
-              <div><span>当前阶段</span><strong id="job-stage-name">准备任务</strong></div>
-              <b id="job-stage-count">等待开始</b>
-            </div>
-            <div id="stage-progress" class="stage-progress-track" role="progressbar" aria-label="当前阶段进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="job-stage-bar"></i></div>
-            <p id="job-stage-detail">正在准备任务信息。</p>
-            <div class="progress-metrics">
-              <div><span>已完成</span><strong id="job-detail-current">—</strong></div>
-              <div><span>处理速度</span><strong id="job-rate">正在采样</strong></div>
-              <div><span>预计剩余</span><strong id="job-eta">暂不估算</strong></div>
-              <div><span>最近活动</span><strong id="job-last-activity">刚刚</strong></div>
-            </div>
-            <p id="job-stall-warning" class="stall-warning hidden" role="status"></p>
-          </section>
-          <div class="event-head"><span>活动记录</span><small>最新在前</small></div>
-          <ol id="job-events" class="event-list" aria-live="polite"></ol>
-          <div id="job-result" class="job-result hidden">
+          <article id="selection-panel" class="selected-episode hidden" aria-labelledby="selected-title">
             <div>
-              <span>中文版本已完成</span>
-              <h3 id="result-title"></h3>
+              <p id="selected-date" class="episode-date"></p>
+              <h3 id="selected-title"></h3>
+              <p id="selected-description"></p>
+              <button id="selected-start" class="start-button compact" type="button"><span>译配这一期</span><b aria-hidden="true">→</b></button>
             </div>
             <div class="audio-card">
-              <span class="audio-card-label">成品试听</span>
-              <audio id="result-audio" controls preload="metadata"></audio>
+              <span class="audio-card-label">原版试听</span>
+              <audio id="source-audio" controls preload="none"></audio>
             </div>
-            <div class="download-row">
-              <a id="download-mp3" class="download-primary" download>下载 MP3</a>
-              <a id="download-wav" download>下载 WAV</a>
-              <a id="download-disclosure" download>AI 披露</a>
+          </article>
+
+          <div id="batch-bar" class="batch-bar hidden" role="region" aria-label="批量操作">
+            <span id="batch-count">已选 0 期</span>
+            <button id="batch-start" class="start-button compact" type="button"><span>开始制作</span><b aria-hidden="true">→</b></button>
+          </div>
+        </section>
+
+        <!-- ========== 屏 3：制作 ========== -->
+        <section id="view-studio" class="view hidden" aria-labelledby="studio-title">
+          <header class="view-head">
+            <p class="section-kicker">STUDIO</p>
+            <h1 id="studio-title">制作</h1>
+            <p class="view-note">确认待译配单集与混音预设，一次版权确认适用于整个批次。</p>
+          </header>
+
+          <section id="staged-section" class="staged-section" aria-labelledby="staged-title">
+            <div class="staged-head">
+              <h2 id="staged-title">待译配</h2>
+              <button id="staged-clear" class="tool-button" type="button">清空</button>
             </div>
-          </div>
-        </article>
-      </section>
+            <div id="staged-list" class="staged-list"></div>
+            <p id="staged-empty" class="empty-state">还没有待译配的单集，请先到「选集」勾选。</p>
+          </section>
 
-      <section class="workspace history-section" aria-labelledby="history-title">
-        <div class="section-head compact">
-          <span class="step-number"><i aria-hidden="true"></i>05</span>
-          <div>
-            <p class="section-kicker">本机记录</p>
-            <h2 id="history-title">最近作品</h2>
+          <div class="preset-grid" role="group" aria-label="混音预设">
+            <button class="preset active" type="button" data-preset="balanced">
+              <span class="preset-icon">◎</span>
+              <strong>均衡保真 <b>推荐</b></strong>
+              <small>对白清楚，同时保留音乐和现场感</small>
+            </button>
+            <button class="preset" type="button" data-preset="dialogue">
+              <span class="preset-icon">◒</span>
+              <strong>对白优先</strong>
+              <small>适合访谈、知识和信息密度高的节目</small>
+            </button>
+            <button class="preset" type="button" data-preset="ambience">
+              <span class="preset-icon">≋</span>
+              <strong>沉浸现场</strong>
+              <small>更突出音乐、环境和转场音效</small>
+            </button>
           </div>
-          <button id="refresh-history" class="text-button" type="button">刷新</button>
-        </div>
-        <div id="history-list" class="history-list"><p class="empty-state">还没有作品。</p></div>
-      </section>
-    </main>
 
-    <footer>
-      <p>回声译制台 <span>·</span> 个人本机工具 <span>·</span> 中文人声由 AI 合成</p>
-    </footer>
+          <div class="settings-summary">
+            <div><span>译配模型</span><strong id="summary-model">DeepSeek V4 Flash</strong></div>
+            <div><span>声线</span><strong id="summary-voice">自动听感匹配</strong></div>
+            <div><span>混音</span><strong id="summary-mix">人声 110% · 背景 100%</strong></div>
+            <button id="edit-settings" type="button">调整详细设置</button>
+          </div>
+
+          <label class="rights-check">
+            <input id="rights-confirmed" type="checkbox">
+            <span>我确认自己拥有这些录音，或其许可允许我制作仅供个人使用的中文译配版本。本次确认适用于整个批次。</span>
+          </label>
+          <button id="start-job" class="start-button" type="button">
+            <span>开始译配</span><b aria-hidden="true">→</b>
+          </button>
+          <div id="start-message" class="form-message" role="alert"></div>
+
+          <section id="queue-section" class="queue-section hidden" aria-labelledby="queue-title">
+            <div class="staged-head">
+              <h2 id="queue-title">任务队列</h2>
+              <span class="queue-hint">后端自动逐个执行</span>
+            </div>
+            <div id="queue-list" class="queue-list"></div>
+          </section>
+
+          <section id="progress-section" class="hidden" aria-labelledby="progress-title">
+            <div class="staged-head">
+              <h2 id="progress-title">任务进度</h2>
+            </div>
+            <article class="progress-card">
+              <div class="progress-topline">
+                <div><span id="job-status-dot"></span><strong id="job-message">准备中</strong></div>
+                <b id="job-percent">0%</b>
+              </div>
+              <ol id="job-stage-tracker" class="stage-tracker" aria-label="制作阶段"></ol>
+              <div class="overall-caption"><span>总体进度</span><span id="job-completed-count">0/9 个阶段</span></div>
+              <div id="overall-progress" class="progress-track" role="progressbar" aria-label="总体进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progress-bar"></i></div>
+              <section class="stage-detail" aria-labelledby="job-stage-name">
+                <div class="stage-detail-head">
+                  <div><span>当前阶段</span><strong id="job-stage-name">准备任务</strong></div>
+                  <b id="job-stage-count">等待开始</b>
+                </div>
+                <div id="stage-progress" class="stage-progress-track" role="progressbar" aria-label="当前阶段进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="job-stage-bar"></i></div>
+                <p id="job-stage-detail">正在准备任务信息。</p>
+                <div class="progress-metrics">
+                  <div><span>已完成</span><strong id="job-detail-current">—</strong></div>
+                  <div><span>处理速度</span><strong id="job-rate">正在采样</strong></div>
+                  <div><span>预计剩余</span><strong id="job-eta">暂不估算</strong></div>
+                  <div><span>最近活动</span><strong id="job-last-activity">刚刚</strong></div>
+                </div>
+                <p id="job-stall-warning" class="stall-warning hidden" role="status"></p>
+              </section>
+              <div class="event-head"><span>活动记录</span><small>最新在前</small></div>
+              <ol id="job-events" class="event-list" aria-live="polite"></ol>
+              <div id="job-result" class="job-result hidden">
+                <div>
+                  <span>译配完成</span>
+                  <h3 id="result-title"></h3>
+                </div>
+                <div class="audio-card">
+                  <span class="audio-card-label">成品试听</span>
+                  <audio id="result-audio" controls preload="metadata"></audio>
+                </div>
+                <p class="result-note">成品为 AI 合成中文人声，文件夹中附带披露说明文件。</p>
+                <div class="result-row">
+                  <button id="result-open-folder" class="open-folder-button" type="button">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                    打开成品文件夹
+                  </button>
+                  <span id="result-folder-message" role="status"></span>
+                </div>
+              </div>
+            </article>
+          </section>
+        </section>
+
+        <!-- ========== 屏 4：作品 ========== -->
+        <section id="view-library" class="view hidden" aria-labelledby="history-title">
+          <header class="view-head row">
+            <div>
+              <p class="section-kicker">LIBRARY</p>
+              <h1 id="history-title">作品库</h1>
+              <p class="view-note">本机历史任务。已完成的译配可以直接打开成品文件夹。</p>
+            </div>
+            <button id="refresh-history" class="text-button" type="button">刷新</button>
+          </header>
+          <div id="history-list" class="history-list"><p class="empty-state">还没有作品。</p></div>
+        </section>
+
+        <!-- ========== 屏 5：设置 ========== -->
+        <section id="view-settings" class="view hidden" aria-labelledby="settings-title">
+          <header class="view-head">
+            <p class="section-kicker">SETTINGS</p>
+            <h1 id="settings-title">设置</h1>
+            <p class="view-note">密钥不回显；普通设置只保存在这台电脑。</p>
+          </header>
+
+          <form id="settings-form">
+            <div class="config-grid settings-grid">
+              <fieldset class="panel credentials-panel">
+                <legend>模型与密钥</legend>
+                <p class="panel-note">密钥可仅在本次运行内存中使用，或保存到系统安全存储（Windows DPAPI）。</p>
+                <label>千问 API Key <span id="qwen-key-status" class="key-status">未设置</span>
+                  <input id="qwen-key" type="password" autocomplete="new-password" placeholder="sk-ws-…">
+                </label>
+                <label>千问 Workspace Host
+                  <input id="qwen-host" type="text" autocomplete="off" placeholder="你的工作空间域名（自动补 /api/v1）">
+                </label>
+                <div class="connection-row">
+                  <button id="test-qwen" class="connection-button" type="button">测试千问连接</button>
+                  <span id="qwen-test-result" class="connection-result" role="status"></span>
+                </div>
+                <div class="field-row">
+                  <label>译配模型
+                    <select id="translation-provider">
+                      <option value="deepseek">DeepSeek</option>
+                      <option value="qwen">阿里千问</option>
+                    </select>
+                  </label>
+                  <label>型号
+                    <select id="translation-model"></select>
+                  </label>
+                </div>
+                <div id="deepseek-fields">
+                  <label>DeepSeek API Key <span id="deepseek-key-status" class="key-status">未设置</span>
+                    <input id="deepseek-key" type="password" autocomplete="new-password" placeholder="sk-…">
+                  </label>
+                  <label>DeepSeek API Host
+                    <input id="deepseek-host" type="text" value="https://api.deepseek.com" autocomplete="off">
+                  </label>
+                  <div class="connection-row">
+                    <button id="test-deepseek" class="connection-button" type="button">测试 DeepSeek 连接</button>
+                    <span id="deepseek-test-result" class="connection-result" role="status"></span>
+                  </div>
+                </div>
+              </fieldset>
+
+              <fieldset class="panel voice-panel">
+                <legend>说话人听感</legend>
+                <p class="panel-note">先识别不同说话人，再按各自音高和节奏匹配系统声线；这是听感匹配，不判断真人身份。</p>
+                <label class="loudness-toggle">
+                  <input id="speaker-diarization-enabled" type="checkbox" checked>
+                  <span><strong>自动区分不同说话人</strong><small>使用阿里 Fun-ASR；同一角色全片保持同一声线</small></span>
+                </label>
+                <label>预计说话人数
+                  <select id="expected-speakers">
+                    <option value="0">自动估计</option>
+                    <option value="2">2 人</option>
+                    <option value="3">3 人</option>
+                    <option value="4">4 人</option>
+                    <option value="5">5 人</option>
+                    <option value="6">6 人</option>
+                    <option value="7">7 人</option>
+                    <option value="8">8 人</option>
+                  </select>
+                </label>
+                <label>主要说话人
+                  <select id="voice-primary"></select>
+                </label>
+                <label>第二说话人
+                  <select id="voice-secondary"></select>
+                </label>
+                <div class="voice-note">
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>
+                  <p>自动模式会参考音高、语速和能量。也可以手动选接近的年龄层与音色。</p>
+                </div>
+                <div class="range-field">
+                  <label for="tts-speech-rate">全片中文语速</label><output id="tts-speech-rate-value">1.00×</output>
+                  <input id="tts-speech-rate" type="range" min="0.8" max="1.2" step="0.05" value="1">
+                </div>
+                <label class="loudness-toggle">
+                  <input id="preserve-tts-speed" type="checkbox" checked>
+                  <span><strong>统一中文节奏</strong><small>不按英文窗口硬拉伸；仅以全片中位节奏做最多 ±15% 的音高保持校正</small></span>
+                </label>
+              </fieldset>
+
+              <fieldset class="panel mix-panel">
+                <legend>混音与分离</legend>
+                <p class="panel-note">分离仅用于说话人和表达分析；成品始终保留完整原播客，并在中文出现时平滑避让。</p>
+                <label class="loudness-toggle">
+                  <input id="voice-loudness-enabled" type="checkbox" checked>
+                  <span><strong>统一中文人声响度</strong><small>两遍 EBU R128 扫描，避免配音整体过小或忽大忽小</small></span>
+                </label>
+                <div class="range-field">
+                  <label for="voice-target-lufs">目标人声响度</label><output id="voice-target-lufs-value">-18 LUFS</output>
+                  <input id="voice-target-lufs" type="range" min="-24" max="-14" step="1" value="-18">
+                </div>
+                <div class="range-field">
+                  <label for="voice-true-peak-db">人声真峰值</label><output id="voice-true-peak-db-value">-1.5 dBTP</output>
+                  <input id="voice-true-peak-db" type="range" min="-4" max="-0.5" step="0.5" value="-1.5">
+                </div>
+                <div class="range-field">
+                  <label for="voice-volume">中文人声</label><output id="voice-volume-value">110%</output>
+                  <input id="voice-volume" type="range" min="0" max="2" step="0.05" value="1.1">
+                </div>
+                <div class="range-field">
+                  <label for="background-volume">原播客整轨</label><output id="background-volume-value">100%</output>
+                  <input id="background-volume" type="range" min="0" max="2" step="0.05" value="1">
+                </div>
+                <div class="range-field">
+                  <label for="original-ducking-level">中文出现时原声保留</label><output id="original-ducking-level-value">10%</output>
+                  <input id="original-ducking-level" type="range" min="0" max="0.8" step="0.02" value="0.10">
+                </div>
+                <div class="range-field">
+                  <label for="duck-fade-seconds">原声淡入淡出</label><output id="duck-fade-seconds-value">0.35 秒</output>
+                  <input id="duck-fade-seconds" type="range" min="0.1" max="1" step="0.05" value="0.35">
+                </div>
+                <div class="range-field">
+                  <label for="limiter">峰值限制</label><output id="limiter-value">85%</output>
+                  <input id="limiter" type="range" min="0.5" max="1" step="0.01" value="0.85">
+                </div>
+                <label>分析用人声分离
+                  <select id="separation">
+                    <option value="auto">自动选择（推荐）</option>
+                    <option value="demucs">Demucs 高质量</option>
+                    <option value="center-cancel">中央声道抵消</option>
+                    <option value="frequency-gate">频段保留</option>
+                    <option value="silence">不保留原背景</option>
+                  </select>
+                </label>
+              </fieldset>
+
+              <fieldset class="panel clone-panel">
+                <legend>声音克隆</legend>
+                <p class="panel-note">让中文配音更接近原说话人的音色。需要每位说话人的明确授权。</p>
+                <label>克隆模式
+                  <select id="voice-clone-mode">
+                    <option value="off">关闭</option>
+                    <option value="qwen">千问云端克隆</option>
+                    <option value="local">本机免费克隆（IndexTTS2）</option>
+                  </select>
+                </label>
+                <p id="clone-local-hint" class="panel-note hidden">本机克隆需先运行 tools\setup_local_tts.ps1 并启动本地服务，会使用你的显卡。</p>
+                <label class="loudness-toggle clone-authorize">
+                  <input id="voice-clone-authorized" type="checkbox">
+                  <span><strong>我确认拥有每位说话人的明确授权</strong><small>克隆声线仅用于个人译配，不用于其他用途</small></span>
+                </label>
+                <p id="clone-warning" class="clone-warning hidden" role="status">已选择克隆模式但未勾选授权，保存和开始译配都会被拒绝。</p>
+                <p class="fee-note">云端克隆：创建音色约 0.01 元/个（开通 90 天内免费），合成 0.8 元/万字，1 小时节目约 1 元。本机克隆完全免费，使用你的显卡。</p>
+              </fieldset>
+
+              <fieldset class="panel voices-panel">
+                <legend>节目声线表</legend>
+                <p class="panel-note">每个播客里已固定到说话人的声线。只读，随任务自动更新。</p>
+                <div id="voices-list" class="voices-list"><p class="empty-state">还没有固定的声线。</p></div>
+              </fieldset>
+            </div>
+
+            <label class="keychain-check">
+              <input id="save-keychain" type="checkbox">
+              <span><strong>保存新输入的密钥到系统安全存储</strong><small>不勾选则只在本次服务运行期间保存在内存。</small></span>
+            </label>
+            <div class="settings-footer">
+              <button id="clear-keys" class="danger-button" type="button">清除已保存密钥</button>
+              <span id="settings-message" role="status"></span>
+              <button id="save-settings" class="save-button" type="submit">保存设置</button>
+            </div>
+          </form>
+        </section>
+      </main>
+    </div>
+
     <script src="/app.js" defer></script>
   </body>
 </html>

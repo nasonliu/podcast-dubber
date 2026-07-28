@@ -1,16 +1,30 @@
 "use strict";
 
 const state = {
+  view: "discover",
   feed: null,
   feeds: [],
   episodes: [],
   selected: null,
+  checked: new Set(),
+  staged: [],
   activeJob: null,
   pollTimer: null,
   settings: null,
+  voicesLoaded: false,
+  knownJobs: [],
   discovery: { mode: "top", items: [], loading: false },
+  jobView: { id: null, trackerKey: "", eventCount: 0 },
 };
 const $ = (id) => document.getElementById(id);
+
+const VIEWS = {
+  discover: "view-discover",
+  episodes: "view-episodes",
+  studio: "view-studio",
+  library: "view-library",
+  settings: "view-settings",
+};
 
 const JOB_STAGES = [
   { id: "prepare", label: "标准化", start: 0, end: 22 },
@@ -23,6 +37,8 @@ const JOB_STAGES = [
   { id: "normalize", label: "响度统一", start: 93, end: 97 },
   { id: "mix", label: "最终混音", start: 97, end: 100 },
 ];
+
+const STATUS_LABELS = { completed: "已完成", failed: "失败", paused: "已暂停", queued: "排队中", running: "处理中" };
 
 function stageForJob(job) {
   if (job.stage_progress?.stage) return JOB_STAGES.find((item) => item.id === job.stage_progress.stage) || JOB_STAGES[0];
@@ -80,67 +96,39 @@ function formatDate(value) {
   return Number.isNaN(date.valueOf()) ? value : date.toLocaleDateString("zh-CN", { year: "numeric", month: "short", day: "numeric" });
 }
 
-function renderEpisodes(items) {
-  const list = $("episode-list");
-  list.replaceChildren();
-  items.forEach((episode) => {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "episode-item";
-    button.setAttribute("role", "option");
-    button.setAttribute("aria-selected", String(state.selected?.id === episode.id));
-    const title = document.createElement("strong");
-    title.textContent = episode.title;
-    const meta = document.createElement("span");
-    meta.textContent = `${formatDate(episode.published)} · ${formatDuration(episode.duration_seconds)}`;
-    const description = document.createElement("small");
-    description.textContent = episode.description || "无单集简介";
-    button.append(title, meta, description);
-    button.addEventListener("click", () => selectEpisode(episode));
-    list.append(button);
+/* ================= 视图路由 ================= */
+
+function currentRoute() {
+  const match = /^#\/(\w+)/.exec(window.location.hash || "");
+  return match && VIEWS[match[1]] ? match[1] : "discover";
+}
+
+function showView(name) {
+  state.view = name;
+  Object.entries(VIEWS).forEach(([key, id]) => $(id).classList.toggle("hidden", key !== name));
+  document.querySelectorAll(".nav-item").forEach((item) => {
+    const active = item.dataset.view === name;
+    item.classList.toggle("active", active);
+    if (active) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
   });
+  document.querySelector(".content").scrollTop = 0;
+  if (name === "settings") loadVoices();
+  if (name === "library") loadHistory();
+  if (name === "studio") refreshQueue();
 }
 
-function selectEpisode(episode) {
-  state.selected = episode;
-  renderEpisodes(filterEpisodes($("episode-search").value));
-  $("selected-date").textContent = `${formatDate(episode.published)} · ${formatDuration(episode.duration_seconds)}`;
-  $("selected-title").textContent = episode.title;
-  $("selected-description").textContent = episode.description || "该单集没有简介。";
-  $("source-audio").src = episode.audio_url;
-  $("selection-section").classList.remove("hidden");
-  $("config-section").classList.remove("hidden");
-  $("selection-section").scrollIntoView({ behavior: "smooth", block: "start" });
+function goTo(name) {
+  window.location.hash = `#/${name}`;
 }
 
-function filterEpisodes(query) {
-  const needle = query.trim().toLocaleLowerCase();
-  if (!needle) return state.episodes;
-  return state.episodes.filter((episode) => `${episode.title} ${episode.description}`.toLocaleLowerCase().includes(needle));
-}
+/* ================= 发现屏 ================= */
 
-function showFeed(feed) {
-  state.feed = feed;
-  state.episodes = feed.episodes;
-  state.selected = null;
-  $("feed-name").textContent = feed.title;
-  $("feed-title").textContent = feed.title;
-  $("feed-description").textContent = feed.description || "没有节目简介";
-  $("feed-monogram").textContent = feed.title.trim().slice(0, 1).toUpperCase() || "P";
-  $("episode-count").textContent = String(feed.episodes.length);
-  if (feed.image && /^https?:/.test(feed.image)) {
-    $("feed-image").src = feed.image;
-    $("feed-image").alt = `${feed.title} 封面`;
-    $("feed-image").classList.remove("hidden");
-    $("feed-monogram").classList.add("hidden");
-  } else {
-    $("feed-image").classList.add("hidden");
-    $("feed-monogram").classList.remove("hidden");
-  }
-  renderEpisodes(feed.episodes);
-  $("feed-section").classList.remove("hidden");
-  $("selection-section").classList.add("hidden");
-  $("config-section").classList.add("hidden");
+async function loadFeed(event) {
+  event.preventDefault();
+  const url = $("rss-url").value.trim();
+  if (!url) return;
+  await fetchAndShowFeed(url, $("rss-submit"));
 }
 
 async function fetchAndShowFeed(url, button, statusTarget = $("rss-message")) {
@@ -154,19 +142,13 @@ async function fetchAndShowFeed(url, button, statusTarget = $("rss-message")) {
     $("rss-url").value = feed.url;
     localStorage.setItem("podcastDubber.lastRss", feed.url);
     await loadSavedFeeds();
-    $("feed-section").scrollIntoView({ behavior: "smooth", block: "start" });
+    goTo("episodes");
   } catch (error) {
-    message($("rss-message"), error.message);
+    message(statusTarget, error.message);
+    if (statusTarget !== $("rss-message")) message($("rss-message"), error.message);
   } finally {
     button.disabled = false;
   }
-}
-
-async function loadFeed(event) {
-  event.preventDefault();
-  const url = $("rss-url").value.trim();
-  if (!url) return;
-  await fetchAndShowFeed(url, $("rss-submit"));
 }
 
 function renderSavedFeeds(feeds) {
@@ -201,7 +183,6 @@ async function loadSavedFeeds() {
 
 function setDiscoveryLoading(loading) {
   state.discovery.loading = loading;
-  $("discovery-section").setAttribute("aria-busy", String(loading));
   $("discovery-search-submit").disabled = loading;
   $("discovery-top").disabled = loading;
   $("discovery-country").disabled = loading;
@@ -322,6 +303,575 @@ async function searchDiscovery(event) {
   }
 }
 
+/* ================= 选集屏 ================= */
+
+function showFeed(feed) {
+  state.feed = feed;
+  state.episodes = feed.episodes || [];
+  state.selected = null;
+  state.checked.clear();
+  $("feed-title").textContent = feed.title;
+  $("feed-name").textContent = feed.title;
+  $("feed-description").textContent = feed.description || "没有节目简介";
+  $("feed-monogram").textContent = feed.title.trim().slice(0, 1).toUpperCase() || "P";
+  $("episode-count").textContent = String(state.episodes.length);
+  $("episode-search").value = "";
+  if (feed.image && /^https?:/.test(feed.image)) {
+    $("feed-image").src = feed.image;
+    $("feed-image").alt = `${feed.title} 封面`;
+    $("feed-image").classList.remove("hidden");
+    $("feed-monogram").classList.add("hidden");
+  } else {
+    $("feed-image").classList.add("hidden");
+    $("feed-monogram").classList.remove("hidden");
+  }
+  renderEpisodes(state.episodes);
+  updateBatchBar();
+  $("episodes-empty").classList.add("hidden");
+  $("episodes-content").classList.remove("hidden");
+  $("selection-panel").classList.add("hidden");
+}
+
+function filterEpisodes(query) {
+  const needle = query.trim().toLocaleLowerCase();
+  if (!needle) return state.episodes;
+  return state.episodes.filter((episode) => `${episode.title} ${episode.description}`.toLocaleLowerCase().includes(needle));
+}
+
+function renderEpisodes(items) {
+  const list = $("episode-list");
+  list.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.style.padding = "22px";
+    empty.textContent = "没有匹配的单集。";
+    list.append(empty);
+    return;
+  }
+  items.forEach((episode) => {
+    const row = document.createElement("div");
+    row.className = "episode-item";
+    row.setAttribute("role", "listitem");
+    if (state.selected?.id === episode.id) row.classList.add("selected");
+
+    const check = document.createElement("input");
+    check.type = "checkbox";
+    check.className = "episode-check";
+    check.checked = state.checked.has(episode.id);
+    check.setAttribute("aria-label", `选择 ${episode.title}`);
+    check.addEventListener("click", (event) => event.stopPropagation());
+    check.addEventListener("change", () => {
+      if (check.checked) state.checked.add(episode.id);
+      else state.checked.delete(episode.id);
+      updateBatchBar();
+    });
+
+    const title = document.createElement("strong");
+    title.textContent = episode.title;
+    const meta = document.createElement("span");
+    meta.className = "episode-meta";
+    meta.textContent = `${formatDate(episode.published)} · ${formatDuration(episode.duration_seconds)}`;
+    const description = document.createElement("small");
+    description.textContent = episode.description || "无单集简介";
+
+    row.append(check, title, meta, description);
+    row.addEventListener("click", () => selectEpisode(episode));
+    list.append(row);
+  });
+}
+
+function selectEpisode(episode) {
+  state.selected = episode;
+  renderEpisodes(filterEpisodes($("episode-search").value));
+  $("selected-date").textContent = `${formatDate(episode.published)} · ${formatDuration(episode.duration_seconds)}`;
+  $("selected-title").textContent = episode.title;
+  $("selected-description").textContent = episode.description || "该单集没有简介。";
+  $("source-audio").src = episode.audio_url;
+  $("selection-panel").classList.remove("hidden");
+  $("selection-panel").scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function updateBatchBar() {
+  const count = state.checked.size;
+  $("batch-bar").classList.toggle("hidden", count === 0);
+  $("batch-count").textContent = `已选 ${count} 期`;
+}
+
+function stageEpisodes(episodes) {
+  if (!episodes.length) return;
+  state.staged = [...episodes];
+  renderStaged();
+  goTo("studio");
+}
+
+/* ================= 制作屏：待译配与启动 ================= */
+
+function renderStaged() {
+  const list = $("staged-list");
+  list.replaceChildren();
+  $("staged-empty").classList.toggle("hidden", state.staged.length > 0);
+  state.staged.forEach((episode, index) => {
+    const chip = document.createElement("span");
+    chip.className = "staged-chip";
+    const label = document.createElement("span");
+    label.textContent = episode.title;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "✕";
+    remove.setAttribute("aria-label", `移除 ${episode.title}`);
+    remove.addEventListener("click", () => {
+      state.staged.splice(index, 1);
+      renderStaged();
+    });
+    chip.append(label, remove);
+    list.append(chip);
+  });
+}
+
+function collectJobConfig() {
+  return {
+    translation_provider: $("translation-provider").value,
+    translation_model: $("translation-model").value,
+    speaker_diarization_enabled: $("speaker-diarization-enabled").checked,
+    expected_speakers: Number($("expected-speakers").value),
+    voice_primary: $("voice-primary").value,
+    voice_secondary: $("voice-secondary").value,
+    separation: $("separation").value,
+    voice_volume: Number($("voice-volume").value),
+    background_volume: Number($("background-volume").value),
+    limiter: Number($("limiter").value),
+    voice_loudness_enabled: $("voice-loudness-enabled").checked,
+    voice_target_lufs: Number($("voice-target-lufs").value),
+    voice_true_peak_db: Number($("voice-true-peak-db").value),
+    preserve_tts_speed: $("preserve-tts-speed").checked,
+    tts_speech_rate: Number($("tts-speech-rate").value),
+    original_ducking_level: Number($("original-ducking-level").value),
+    duck_fade_seconds: Number($("duck-fade-seconds").value),
+    voice_clone_mode: $("voice-clone-mode").value,
+    voice_clone_authorized: $("voice-clone-authorized").checked,
+  };
+}
+
+async function startBatch() {
+  message($("start-message"), "");
+  if (!state.staged.length) return message($("start-message"), "请先在「选集」勾选要译配的单集");
+  if (!state.feed) return message($("start-message"), "请先读取一个播客节目");
+  if (!$("rights-confirmed").checked) return message($("start-message"), "请先确认个人译配权限");
+  if ($("voice-clone-mode").value !== "off" && !$("voice-clone-authorized").checked) {
+    return message($("start-message"), "已开启声音克隆但未勾选授权确认，请先到「设置 → 声音克隆」勾选授权");
+  }
+  const button = $("start-job");
+  button.disabled = true;
+  const config = collectJobConfig();
+  const created = [];
+  const failures = [];
+  try {
+    for (const episode of state.staged) {
+      const payload = {
+        rss_url: state.feed.url,
+        feed_title: state.feed.title,
+        feed_description: state.feed.description || "",
+        feed_image: state.feed.image || "",
+        episode,
+        rights_confirmed: true,
+        qwen_api_key: $("qwen-key").value.trim(),
+        qwen_host: $("qwen-host").value.trim(),
+        deepseek_api_key: $("deepseek-key").value.trim(),
+        deepseek_host: $("deepseek-host").value.trim(),
+        config,
+      };
+      try {
+        const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(payload) });
+        created.push(job);
+      } catch (error) {
+        failures.push(`「${episode.title}」：${error.message}`);
+      }
+    }
+    $("qwen-key").value = "";
+    $("deepseek-key").value = "";
+    if (created.length) {
+      state.staged = [];
+      state.checked.clear();
+      renderStaged();
+      updateBatchBar();
+      if (state.feed) renderEpisodes(filterEpisodes($("episode-search").value));
+      openJobProgress(created[0]);
+      startPolling();
+      loadHistory();
+    }
+    if (failures.length) {
+      message($("start-message"), `已加入队列 ${created.length} 期，${failures.length} 期启动失败 — ${failures.join("；")}`);
+    } else {
+      message($("start-message"), `已加入队列 ${created.length} 期，后端将逐个制作`, true);
+    }
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/* ================= 制作屏：队列与进度 ================= */
+
+function workingJobs() {
+  return state.knownJobs.filter((job) => ["queued", "running"].includes(job.status));
+}
+
+function updateNavDot() {
+  $("nav-studio-dot").classList.toggle("hidden", workingJobs().length === 0);
+}
+
+async function refreshQueue() {
+  try {
+    const { jobs } = await api("/api/jobs");
+    state.knownJobs = jobs || [];
+  } catch (_) {
+    return;
+  }
+  renderQueueList();
+  updateNavDot();
+}
+
+function renderQueueList() {
+  const active = workingJobs();
+  const section = $("queue-section");
+  const list = $("queue-list");
+  list.replaceChildren();
+  section.classList.toggle("hidden", active.length === 0);
+  active.forEach((job) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "queue-item";
+    if (job.job_id === state.activeJob) item.classList.add("watching");
+    const dot = document.createElement("span");
+    dot.className = `queue-status ${job.status}`;
+    const title = document.createElement("strong");
+    title.textContent = job.title || "未命名任务";
+    const stateLabel = document.createElement("span");
+    stateLabel.className = "queue-state-label";
+    stateLabel.textContent = STATUS_LABELS[job.status] || "处理中";
+    const progress = document.createElement("span");
+    progress.className = "queue-progress";
+    progress.textContent = `${job.progress || 0}%`;
+    item.append(dot, title, stateLabel, progress);
+    item.addEventListener("click", () => openJobProgress(job));
+    list.append(item);
+  });
+}
+
+function eventLine(event) {
+  const item = document.createElement("li");
+  const eventTime = event.time ? new Date(event.time * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+  item.textContent = `${eventTime}${eventTime ? " · " : ""}${event.message}`;
+  return item;
+}
+
+function renderJob(job) {
+  const view = state.jobView;
+  const isNewJob = view.id !== job.job_id;
+  if (isNewJob) {
+    view.id = job.job_id;
+    view.trackerKey = "";
+    view.eventCount = 0;
+    $("job-events").replaceChildren();
+  }
+
+  $("progress-title").textContent = job.title || "任务进度";
+  $("job-message").textContent = job.message;
+  $("job-percent").textContent = `${job.progress}%`;
+  $("progress-bar").style.width = `${job.progress}%`;
+  $("overall-progress").setAttribute("aria-valuenow", String(job.progress || 0));
+  $("job-status-dot").style.background = job.status === "failed" ? "var(--red)" : job.status === "completed" ? "var(--mint)" : "var(--amber)";
+
+  const activeStage = stageForJob(job);
+  const activeIndex = JOB_STAGES.findIndex((item) => item.id === activeStage.id);
+  const completedStages = job.status === "completed" ? JOB_STAGES.length : Math.max(0, activeIndex);
+  $("job-completed-count").textContent = `${completedStages}/${JOB_STAGES.length} 个阶段 · ${job.progress}%`;
+
+  // 阶段步骤条：只在阶段或状态变化时重建，避免轮询闪烁
+  const trackerKey = `${activeStage.id}:${job.status}`;
+  if (trackerKey !== view.trackerKey) {
+    view.trackerKey = trackerKey;
+    const tracker = $("job-stage-tracker");
+    tracker.replaceChildren();
+    JOB_STAGES.forEach((stage, index) => {
+      const item = document.createElement("li");
+      item.textContent = stage.label;
+      if (job.status === "completed" || index < activeIndex) item.className = "done";
+      else if (index === activeIndex) item.className = job.status === "failed" ? "failed" : "active";
+      tracker.append(item);
+    });
+  }
+
+  const detail = job.stage_progress || {};
+  const current = Number(detail.current || 0);
+  const total = detail.total == null ? null : Number(detail.total);
+  const attempt = Number(detail.attempt || 0);
+  const maxAttempts = Number(detail.max_attempts || 0);
+  const detectedSpeakers = Number(detail.speaker_count || 0);
+  const unit = detail.unit || "项";
+  const stagePercent = total > 0 ? Math.min(100, Math.round(current / total * 100)) : 0;
+  $("job-stage-name").textContent = detail.label || activeStage.label;
+  $("job-stage-detail").textContent = detail.detail || job.message || "正在处理";
+  $("job-stage-count").textContent = total == null
+    ? (attempt > 0 && maxAttempts > 0 ? `第 ${attempt}/${maxAttempts} 次` : "等待服务返回")
+    : `${current}/${total} ${unit}`;
+  $("job-detail-current").textContent = detectedSpeakers > 0
+    ? `${total == null ? `${current} ${unit}` : `${current}/${total} ${unit}`} · ${detectedSpeakers} 名说话人`
+    : (total == null ? `${current} ${unit}` : `${current}/${total} ${unit}`);
+  $("job-stage-bar").style.width = `${stagePercent}%`;
+  $("stage-progress").classList.toggle("indeterminate", total == null && job.status === "running");
+  $("stage-progress").setAttribute("aria-valuenow", String(stagePercent));
+  const rate = Number(detail.rate_per_minute || 0);
+  $("job-rate").textContent = job.status === "completed" ? "已结束" : rate > 0 ? `${rate.toFixed(rate >= 10 ? 0 : 1)} ${unit}/分钟` : "正在采样";
+  $("job-eta").textContent = job.status === "completed" ? "已完成" : detail.eta_seconds != null ? formatElapsed(Number(detail.eta_seconds)) : "暂不估算";
+  const activity = Number(detail.last_activity_at || job.updated_at || 0);
+  $("job-last-activity").textContent = relativeActivity(activity);
+  const idleSeconds = activity ? Date.now() / 1000 - activity : 0;
+  const warning = $("job-stall-warning");
+  if (job.status === "running" && idleSeconds > 120) {
+    warning.textContent = "超过 2 分钟没有新进度，可能正在等待远程模型返回；本机任务仍会继续运行。";
+    warning.classList.remove("hidden");
+  } else {
+    warning.classList.add("hidden");
+  }
+
+  // 活动记录：增量 prepend，不整树重建
+  const events = $("job-events");
+  const all = job.events || [];
+  if (!isNewJob && all.length < view.eventCount) {
+    events.replaceChildren();
+    view.eventCount = 0;
+  }
+  if (all.length > view.eventCount) {
+    const fresh = all.slice(view.eventCount);
+    for (let index = fresh.length - 1; index >= 0; index -= 1) {
+      events.prepend(eventLine(fresh[index]));
+    }
+    view.eventCount = all.length;
+  }
+
+  if (job.status === "completed" && job.media?.mp3) {
+    $("job-result").classList.remove("hidden");
+    $("result-title").textContent = job.title;
+    if ($("result-audio").getAttribute("src") !== job.media.mp3) $("result-audio").src = job.media.mp3;
+    const openButton = $("result-open-folder");
+    openButton.onclick = () => openFolder(job.job_id, openButton, $("result-folder-message"));
+  } else {
+    $("job-result").classList.add("hidden");
+  }
+}
+
+function openJobProgress(job) {
+  state.activeJob = job.job_id;
+  $("progress-section").classList.remove("hidden");
+  renderJob(job);
+  if (["queued", "running"].includes(job.status)) startPolling();
+  if (state.view === "studio") {
+    $("progress-section").scrollIntoView({ behavior: "smooth", block: "start" });
+  } else {
+    goTo("studio");
+  }
+}
+
+function startPolling() {
+  if (state.pollTimer) return;
+  pollTick();
+  state.pollTimer = setInterval(pollTick, 2000);
+}
+
+function stopPolling() {
+  if (state.pollTimer) clearInterval(state.pollTimer);
+  state.pollTimer = null;
+}
+
+async function pollTick() {
+  let activeWorking = false;
+  let reachedTerminal = false;
+  if (state.activeJob) {
+    try {
+      const job = await api(`/api/jobs/${encodeURIComponent(state.activeJob)}`);
+      renderJob(job);
+      if (["queued", "running"].includes(job.status)) activeWorking = true;
+      if (["completed", "failed"].includes(job.status)) reachedTerminal = true;
+    } catch (_) { /* 下一轮轮询会重试 */ }
+  }
+  await refreshQueue();
+  if (reachedTerminal) loadHistory();
+  if (!activeWorking && workingJobs().length === 0) stopPolling();
+}
+
+/* ================= 打开成品文件夹 ================= */
+
+function flashButton(button, text, restoreAfter = 2600) {
+  const original = button.dataset.originalText || button.textContent.trim();
+  button.dataset.originalText = original;
+  button.textContent = text;
+  window.setTimeout(() => {
+    button.textContent = original;
+    delete button.dataset.originalText;
+  }, restoreAfter);
+}
+
+async function openFolder(jobId, button, statusEl = null) {
+  button.disabled = true;
+  try {
+    await api(`/api/jobs/${encodeURIComponent(jobId)}/open-folder`, { method: "POST", body: "{}" });
+    if (statusEl) message(statusEl, "已打开文件夹", true);
+    flashButton(button, "已打开文件夹");
+  } catch (error) {
+    if (statusEl) message(statusEl, error.message);
+    flashButton(button, error.message, 3200);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+/* ================= 作品库 ================= */
+
+async function resumeJob(jobId, button) {
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = "正在恢复…";
+  try {
+    const job = await api(`/api/jobs/${encodeURIComponent(jobId)}/resume`, {
+      method: "POST",
+      body: JSON.stringify({ config: collectJobConfig() }),
+    });
+    openJobProgress(job);
+    loadHistory();
+  } catch (error) {
+    button.textContent = error.message;
+    button.classList.add("error");
+    return;
+  }
+  button.textContent = original;
+  button.disabled = false;
+}
+
+async function redoAsrJob(jobId, button) {
+  const confirmed = window.confirm("将新建一个按说话人重新识别、翻译和配音的版本，会再次产生模型费用。原成品会完整保留。是否继续？");
+  if (!confirmed) return;
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = "正在创建角色版…";
+  try {
+    const job = await api(`/api/jobs/${encodeURIComponent(jobId)}/redo-asr`, {
+      method: "POST",
+      body: JSON.stringify({ config: collectJobConfig() }),
+    });
+    openJobProgress(job);
+    loadHistory();
+  } catch (error) {
+    button.textContent = error.message;
+    button.classList.add("error");
+    return;
+  }
+  button.textContent = original;
+  button.disabled = false;
+}
+
+async function loadHistory() {
+  try {
+    const { jobs } = await api("/api/jobs");
+    const list = $("history-list");
+    list.replaceChildren();
+    if (!jobs.length) {
+      const empty = document.createElement("p");
+      empty.className = "empty-state";
+      empty.textContent = "还没有作品。";
+      list.append(empty);
+      return;
+    }
+    jobs.forEach((job) => {
+      const card = document.createElement("article");
+      card.className = "history-card";
+      const header = document.createElement("header");
+      const block = document.createElement("div");
+      const title = document.createElement("h3");
+      title.textContent = job.title;
+      const date = document.createElement("span");
+      date.textContent = job.updated_at ? new Date(job.updated_at * 1000).toLocaleString("zh-CN") : "历史任务";
+      const feed = document.createElement("span");
+      feed.className = "history-feed";
+      feed.textContent = job.feed_title ? `节目：${job.feed_title}` : "节目：未分类播客";
+      if (job.parent_job_id) feed.textContent += " · 按角色重制版";
+      block.append(title, feed, date);
+      const status = document.createElement("span");
+      status.className = "state";
+      if (job.status === "failed") status.classList.add("failed");
+      if (["queued", "running"].includes(job.status)) status.classList.add("working");
+      status.textContent = `${STATUS_LABELS[job.status] || "处理中"}${job.status === "completed" ? "" : ` · ${job.progress}%`}`;
+      header.append(block, status);
+      card.append(header);
+
+      const miniProgress = document.createElement("div");
+      miniProgress.className = "history-progress";
+      const miniFill = document.createElement("i");
+      miniFill.style.width = `${job.progress || 0}%`;
+      miniProgress.append(miniFill);
+      card.append(miniProgress);
+
+      const historyStage = document.createElement("div");
+      historyStage.className = "history-stage";
+      const stageName = document.createElement("span");
+      stageName.textContent = `当前：${job.stage_progress?.label || stageForJob(job).label}`;
+      const stageCount = document.createElement("span");
+      stageCount.textContent = job.stage_progress?.total != null
+        ? `${job.stage_progress.current}/${job.stage_progress.total} ${job.stage_progress.unit || "项"}`
+        : relativeActivity(job.stage_progress?.last_activity_at || job.updated_at);
+      historyStage.append(stageName, stageCount);
+      card.append(historyStage);
+
+      if (job.media?.mp3) {
+        const audio = document.createElement("audio");
+        audio.controls = true;
+        audio.preload = "none";
+        audio.src = job.media.mp3;
+        card.append(audio);
+      } else {
+        const note = document.createElement("span");
+        note.textContent = job.message;
+        card.append(note);
+      }
+
+      const actions = document.createElement("div");
+      actions.className = "history-actions";
+      const view = document.createElement("button");
+      view.type = "button";
+      view.className = "view-progress-button";
+      view.textContent = ["queued", "running"].includes(job.status) ? "查看实时进度" : "查看进度详情";
+      view.addEventListener("click", () => openJobProgress(job));
+      actions.append(view);
+      if (["failed", "paused"].includes(job.status)) {
+        const resume = document.createElement("button");
+        resume.type = "button";
+        resume.className = "resume-button";
+        resume.textContent = "继续制作";
+        resume.addEventListener("click", () => resumeJob(job.job_id, resume));
+        actions.append(resume);
+      }
+      if (job.media?.mp3) {
+        const redo = document.createElement("button");
+        redo.type = "button";
+        redo.className = "redo-button";
+        redo.textContent = "重新按角色制作";
+        redo.addEventListener("click", () => redoAsrJob(job.job_id, redo));
+        actions.append(redo);
+        const openButton = document.createElement("button");
+        openButton.type = "button";
+        openButton.className = "open-folder-button";
+        openButton.textContent = "打开成品文件夹";
+        openButton.addEventListener("click", () => openFolder(job.job_id, openButton));
+        actions.append(openButton);
+      }
+      card.append(actions);
+      list.append(card);
+    });
+  } catch (_) { /* 作品库加载失败不阻塞界面 */ }
+}
+
+/* ================= 设置屏 ================= */
+
 function updateModels(selectedModel = "") {
   const provider = $("translation-provider").value;
   const model = $("translation-model");
@@ -379,13 +929,21 @@ function selectedLabel(id) {
   return element?.selectedOptions?.[0]?.textContent?.split("｜")[0] || "—";
 }
 
+function cloneModeLabel() {
+  const mode = $("voice-clone-mode").value;
+  if (mode === "qwen") return "云端克隆";
+  if (mode === "local") return "本机克隆";
+  return "";
+}
+
 function updateSettingsSummary() {
   if (!$("summary-model")) return;
   $("summary-model").textContent = selectedLabel("translation-model");
   const diarization = $("speaker-diarization-enabled").checked
     ? ($("expected-speakers").value === "0" ? "自动分角色" : `按 ${$("expected-speakers").value} 人分角色`)
     : "单一角色";
-  $("summary-voice").textContent = `${selectedLabel("voice-primary")} · ${diarization} · ${Number($("tts-speech-rate").value).toFixed(2)}×`;
+  const clone = cloneModeLabel();
+  $("summary-voice").textContent = `${selectedLabel("voice-primary")} · ${diarization} · ${Number($("tts-speech-rate").value).toFixed(2)}×${clone ? ` · ${clone}` : ""}`;
   const loudness = $("voice-loudness-enabled").checked ? `${$("voice-target-lufs").value} LUFS` : "响度关闭";
   $("summary-mix").textContent = `人声 ${Math.round(Number($("voice-volume").value) * 100)}% · ${loudness} · 原声避让 ${Math.round(Number($("original-ducking-level").value) * 100)}%`;
 }
@@ -411,6 +969,8 @@ function collectPreferences() {
     tts_speech_rate: Number($("tts-speech-rate").value),
     original_ducking_level: Number($("original-ducking-level").value),
     duck_fade_seconds: Number($("duck-fade-seconds").value),
+    voice_clone_mode: $("voice-clone-mode").value,
+    voice_clone_authorized: $("voice-clone-authorized").checked,
   };
 }
 
@@ -427,6 +987,13 @@ function applyKeyStatus(provider, info = {}) {
   const labels = { keychain: "已安全保存", session: "本次已设置", none: "未设置" };
   target.textContent = labels[info.storage] || (info.configured ? "已设置" : "未设置");
   input.placeholder = info.configured ? "已安全设置；留空继续使用" : provider === "qwen" ? "sk-ws-…" : "sk-…";
+}
+
+function updateCloneUI() {
+  const mode = $("voice-clone-mode").value;
+  $("clone-local-hint").classList.toggle("hidden", mode !== "local");
+  $("clone-warning").classList.toggle("hidden", mode === "off" || $("voice-clone-authorized").checked);
+  updateSettingsSummary();
 }
 
 function applySettings(settings) {
@@ -453,9 +1020,13 @@ function applySettings(settings) {
   setRange("tts-speech-rate", Number(settings.tts_speech_rate ?? 1));
   setRange("original-ducking-level", Number(settings.original_ducking_level ?? 0.10));
   setRange("duck-fade-seconds", Number(settings.duck_fade_seconds ?? 0.35));
+  const cloneMode = settings.voice_clone_mode || "off";
+  if ([...$("voice-clone-mode").options].some((option) => option.value === cloneMode)) $("voice-clone-mode").value = cloneMode;
+  $("voice-clone-authorized").checked = Boolean(settings.voice_clone_authorized);
   applyKeyStatus("qwen", settings.keys?.qwen);
   applyKeyStatus("deepseek", settings.keys?.deepseek);
   updateDiarizationControls();
+  updateCloneUI();
   updateSettingsSummary();
 }
 
@@ -470,17 +1041,13 @@ async function loadSettings() {
   applySettings(settings);
 }
 
-function openSettings() {
-  showSettingsMessage("");
-  $("settings-dialog").showModal();
-}
-
-function closeSettings() {
-  $("settings-dialog").close();
-}
-
 async function saveSettings(event) {
   event.preventDefault();
+  if ($("voice-clone-mode").value !== "off" && !$("voice-clone-authorized").checked) {
+    showSettingsMessage("已开启声音克隆但未勾选授权确认，请先勾选「我确认拥有每位说话人的明确授权」", "error");
+    updateCloneUI();
+    return;
+  }
   const button = $("save-settings");
   button.disabled = true;
   showSettingsMessage("正在保存…");
@@ -498,6 +1065,7 @@ async function saveSettings(event) {
     $("deepseek-key").value = "";
     applySettings(settings);
     showSettingsMessage("设置已保存", "ok");
+    loadVoices();
   } catch (error) {
     showSettingsMessage(error.message, "error");
   } finally {
@@ -551,299 +1119,93 @@ async function testConnection(provider) {
   }
 }
 
-async function startJob() {
-  message($("start-message"), "");
-  if (!state.selected || !state.feed) return message($("start-message"), "请先选择一个播客单集");
-  if (!$("rights-confirmed").checked) return message($("start-message"), "请先确认个人译配权限");
-  const button = $("start-job");
-  button.disabled = true;
+/* ================= 节目声线表 ================= */
+
+async function loadVoices() {
   try {
-    const payload = {
-      rss_url: state.feed.url,
-      feed_title: state.feed.title,
-      feed_description: state.feed.description || "",
-      feed_image: state.feed.image || "",
-      episode: state.selected,
-      rights_confirmed: true,
-      qwen_api_key: $("qwen-key").value.trim(),
-      qwen_host: $("qwen-host").value.trim(),
-      deepseek_api_key: $("deepseek-key").value.trim(),
-      deepseek_host: $("deepseek-host").value.trim(),
-      config: {
-        translation_provider: $("translation-provider").value,
-        translation_model: $("translation-model").value,
-        speaker_diarization_enabled: $("speaker-diarization-enabled").checked,
-        expected_speakers: Number($("expected-speakers").value),
-        voice_primary: $("voice-primary").value,
-        voice_secondary: $("voice-secondary").value,
-        separation: $("separation").value,
-        voice_volume: Number($("voice-volume").value),
-        background_volume: Number($("background-volume").value),
-        limiter: Number($("limiter").value),
-        voice_loudness_enabled: $("voice-loudness-enabled").checked,
-        voice_target_lufs: Number($("voice-target-lufs").value),
-        voice_true_peak_db: Number($("voice-true-peak-db").value),
-        preserve_tts_speed: $("preserve-tts-speed").checked,
-        tts_speech_rate: Number($("tts-speech-rate").value),
-        original_ducking_level: Number($("original-ducking-level").value),
-        duck_fade_seconds: Number($("duck-fade-seconds").value),
-      },
-    };
-    const job = await api("/api/jobs", { method: "POST", body: JSON.stringify(payload) });
-    $("qwen-key").value = "";
-    $("deepseek-key").value = "";
-    openJobProgress(job);
-  } catch (error) {
-    message($("start-message"), error.message);
-  } finally {
-    button.disabled = false;
-  }
+    const data = await api("/api/voices");
+    state.voicesLoaded = true;
+    renderVoices(data);
+  } catch (_) { /* 声线表加载失败不阻塞界面 */ }
 }
 
-function renderJob(job) {
-  $("progress-title").textContent = job.title || "制作进度";
-  $("job-message").textContent = job.message;
-  $("job-percent").textContent = `${job.progress}%`;
-  $("progress-bar").style.width = `${job.progress}%`;
-  $("overall-progress").setAttribute("aria-valuenow", String(job.progress || 0));
-  $("job-status-dot").style.background = job.status === "failed" ? "var(--red)" : job.status === "completed" ? "var(--mint)" : "var(--amber)";
-
-  const activeStage = stageForJob(job);
-  const activeIndex = JOB_STAGES.findIndex((item) => item.id === activeStage.id);
-  const completedStages = job.status === "completed" ? JOB_STAGES.length : Math.max(0, activeIndex);
-  $("job-completed-count").textContent = `${completedStages}/${JOB_STAGES.length} 个阶段 · ${job.progress}%`;
-  const tracker = $("job-stage-tracker");
-  tracker.replaceChildren();
-  JOB_STAGES.forEach((stage, index) => {
-    const item = document.createElement("li");
-    item.textContent = stage.label;
-    if (job.status === "completed" || index < activeIndex) item.className = "done";
-    else if (index === activeIndex) item.className = job.status === "failed" ? "failed" : "active";
-    tracker.append(item);
-  });
-
-  const detail = job.stage_progress || {};
-  const current = Number(detail.current || 0);
-  const total = detail.total == null ? null : Number(detail.total);
-  const attempt = Number(detail.attempt || 0);
-  const maxAttempts = Number(detail.max_attempts || 0);
-  const detectedSpeakers = Number(detail.speaker_count || 0);
-  const unit = detail.unit || "项";
-  const stagePercent = total > 0 ? Math.min(100, Math.round(current / total * 100)) : 0;
-  $("job-stage-name").textContent = detail.label || activeStage.label;
-  $("job-stage-detail").textContent = detail.detail || job.message || "正在处理";
-  $("job-stage-count").textContent = total == null
-    ? (attempt > 0 && maxAttempts > 0 ? `第 ${attempt}/${maxAttempts} 次` : "等待服务返回")
-    : `${current}/${total} ${unit}`;
-  $("job-detail-current").textContent = detectedSpeakers > 0
-    ? `${total == null ? `${current} ${unit}` : `${current}/${total} ${unit}`} · ${detectedSpeakers} 名说话人`
-    : (total == null ? `${current} ${unit}` : `${current}/${total} ${unit}`);
-  $("job-stage-bar").style.width = `${stagePercent}%`;
-  $("stage-progress").classList.toggle("indeterminate", total == null && job.status === "running");
-  $("stage-progress").setAttribute("aria-valuenow", String(stagePercent));
-  const rate = Number(detail.rate_per_minute || 0);
-  $("job-rate").textContent = job.status === "completed" ? "已结束" : rate > 0 ? `${rate.toFixed(rate >= 10 ? 0 : 1)} ${unit}/分钟` : "正在采样";
-  $("job-eta").textContent = job.status === "completed" ? "已完成" : detail.eta_seconds != null ? formatElapsed(Number(detail.eta_seconds)) : "暂不估算";
-  const activity = Number(detail.last_activity_at || job.updated_at || 0);
-  $("job-last-activity").textContent = relativeActivity(activity);
-  const idleSeconds = activity ? Date.now() / 1000 - activity : 0;
-  const warning = $("job-stall-warning");
-  if (job.status === "running" && idleSeconds > 120) {
-    warning.textContent = "超过 2 分钟没有新进度，可能正在等待远程模型返回；本机任务仍会继续运行。";
-    warning.classList.remove("hidden");
-  } else {
-    warning.classList.add("hidden");
-  }
-
-  const events = $("job-events");
-  events.replaceChildren();
-  [...(job.events || [])].reverse().forEach((event) => {
-    const item = document.createElement("li");
-    const eventTime = event.time ? new Date(event.time * 1000).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
-    item.textContent = `${eventTime}${eventTime ? " · " : ""}${event.message}`;
-    events.append(item);
-  });
-  if (job.status === "completed" && job.media?.mp3) {
-    $("job-result").classList.remove("hidden");
-    $("result-title").textContent = job.title;
-    $("result-audio").src = job.media.mp3;
-    $("download-mp3").href = job.media.mp3;
-    $("download-mp3").download = job.media.mp3_filename || `${job.title}.mp3`;
-    $("download-wav").href = job.media.wav;
-    $("download-disclosure").href = job.media.disclosure;
-  } else {
-    $("job-result").classList.add("hidden");
-  }
-}
-
-function openJobProgress(job, shouldScroll = true) {
-  state.activeJob = job.job_id;
-  $("progress-section").classList.remove("hidden");
-  renderJob(job);
-  if (["queued", "running"].includes(job.status)) startPolling();
-  if (shouldScroll) $("progress-section").scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function startPolling() {
-  if (state.pollTimer) clearInterval(state.pollTimer);
-  const poll = async () => {
-    if (!state.activeJob) return;
-    try {
-      const job = await api(`/api/jobs/${encodeURIComponent(state.activeJob)}`);
-      renderJob(job);
-      if (["completed", "failed"].includes(job.status)) {
-        clearInterval(state.pollTimer);
-        state.pollTimer = null;
-        loadHistory();
-      }
-    } catch (_) { /* the next poll can recover */ }
-  };
-  poll();
-  state.pollTimer = setInterval(poll, 2000);
-}
-
-async function resumeJob(jobId, button) {
-  button.disabled = true;
-  const original = button.textContent;
-  button.textContent = "正在恢复…";
-  try {
-    const job = await api(`/api/jobs/${encodeURIComponent(jobId)}/resume`, {
-      method: "POST",
-      body: JSON.stringify({ config: collectPreferences() }),
-    });
-    openJobProgress(job);
-    loadHistory();
-  } catch (error) {
-    button.textContent = error.message;
-    button.classList.add("error");
+function renderVoices(data) {
+  const list = $("voices-list");
+  list.replaceChildren();
+  const feeds = Object.values(data.feeds || {});
+  const kindLabels = { system: "系统声线", "qwen-clone": "云端克隆", "local-clone": "本机克隆" };
+  const nonEmpty = feeds.filter((feed) => Object.keys(feed.speakers || {}).length > 0);
+  if (!nonEmpty.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "还没有固定的声线。完成一次译配后，每个说话人的声线会显示在这里。";
+    list.append(empty);
     return;
   }
-  button.textContent = original;
-  button.disabled = false;
+  nonEmpty.forEach((feed) => {
+    const box = document.createElement("div");
+    box.className = "voices-feed";
+    const title = document.createElement("div");
+    title.className = "voices-feed-title";
+    title.textContent = feed.feed_title || "未命名播客";
+    box.append(title);
+    Object.entries(feed.speakers || {}).forEach(([speaker, info]) => {
+      const row = document.createElement("div");
+      row.className = "voices-row";
+      const name = document.createElement("span");
+      name.className = "speaker";
+      name.textContent = speaker;
+      const kind = document.createElement("span");
+      const kindKey = info.kind || "system";
+      kind.className = `kind ${kindKey}`;
+      kind.textContent = kindLabels[kindKey] || kindKey;
+      const label = document.createElement("span");
+      label.className = "voice-label";
+      label.textContent = info.label || info.voice || "—";
+      row.append(name, kind, label);
+      box.append(row);
+    });
+    list.append(box);
+  });
 }
 
-async function redoAsrJob(jobId, button) {
-  const confirmed = window.confirm("将新建一个按说话人重新识别、翻译和配音的版本，会再次产生模型费用。原成品会完整保留。是否继续？");
-  if (!confirmed) return;
-  button.disabled = true;
-  const original = button.textContent;
-  button.textContent = "正在创建角色版…";
-  try {
-    const job = await api(`/api/jobs/${encodeURIComponent(jobId)}/redo-asr`, {
-      method: "POST",
-      body: JSON.stringify({ config: collectPreferences() }),
-    });
-    openJobProgress(job);
-    loadHistory();
-  } catch (error) {
-    button.textContent = error.message;
-    button.classList.add("error");
-    return;
-  }
-  button.textContent = original;
-  button.disabled = false;
-}
-
-async function loadHistory() {
-  try {
-    const { jobs } = await api("/api/jobs");
-    const list = $("history-list");
-    list.replaceChildren();
-    if (!jobs.length) {
-      const empty = document.createElement("p");
-      empty.className = "empty-state";
-      empty.textContent = "还没有作品。";
-      list.append(empty);
-      return;
-    }
-    const automaticJob = !state.activeJob ? jobs.find((job) => ["queued", "running"].includes(job.status)) : null;
-    jobs.forEach((job) => {
-      const card = document.createElement("article");
-      card.className = "history-card";
-      const header = document.createElement("header");
-      const block = document.createElement("div");
-      const title = document.createElement("h3");
-      title.textContent = job.title;
-      const date = document.createElement("span");
-      date.textContent = job.updated_at ? new Date(job.updated_at * 1000).toLocaleString("zh-CN") : "历史任务";
-      const feed = document.createElement("span");
-      feed.className = "history-feed";
-      feed.textContent = job.feed_title ? `节目：${job.feed_title}` : "节目：未分类播客";
-      if (job.parent_job_id) feed.textContent += " · 按角色重制版";
-      block.append(title, feed, date);
-      const status = document.createElement("span");
-      status.className = "state";
-      const statusLabels = { completed: "已完成", failed: "失败", paused: "已暂停", queued: "排队中", running: "处理中" };
-      status.textContent = `${statusLabels[job.status] || "处理中"}${job.status === "completed" ? "" : ` · ${job.progress}%`}`;
-      header.append(block, status);
-      card.append(header);
-      const miniProgress = document.createElement("div");
-      miniProgress.className = "history-progress";
-      const miniFill = document.createElement("i");
-      miniFill.style.width = `${job.progress || 0}%`;
-      miniProgress.append(miniFill);
-      card.append(miniProgress);
-      const historyStage = document.createElement("div");
-      historyStage.className = "history-stage";
-      const stageName = document.createElement("span");
-      stageName.textContent = `当前：${job.stage_progress?.label || stageForJob(job).label}`;
-      const stageCount = document.createElement("span");
-      stageCount.textContent = job.stage_progress?.total != null
-        ? `${job.stage_progress.current}/${job.stage_progress.total} ${job.stage_progress.unit || "项"}`
-        : relativeActivity(job.stage_progress?.last_activity_at || job.updated_at);
-      historyStage.append(stageName, stageCount);
-      card.append(historyStage);
-      if (job.media?.mp3) {
-        const audio = document.createElement("audio");
-        audio.controls = true;
-        audio.preload = "none";
-        audio.src = job.media.mp3;
-        card.append(audio);
-        const view = document.createElement("button");
-        view.type = "button";
-        view.className = "view-progress-button";
-        view.textContent = "查看制作详情 →";
-        view.addEventListener("click", () => openJobProgress(job));
-        card.append(view);
-        const redo = document.createElement("button");
-        redo.type = "button";
-        redo.className = "redo-button";
-        redo.textContent = "重新按角色制作";
-        redo.addEventListener("click", () => redoAsrJob(job.job_id, redo));
-        card.append(redo);
-      } else {
-        const note = document.createElement("span");
-        note.textContent = job.message;
-        card.append(note);
-        if (["queued", "running", "failed", "paused"].includes(job.status)) {
-          const view = document.createElement("button");
-          view.type = "button";
-          view.className = "view-progress-button";
-          view.textContent = ["queued", "running"].includes(job.status) ? "查看实时进度 →" : "查看进度详情 →";
-          view.addEventListener("click", () => openJobProgress(job));
-          card.append(view);
-        }
-        if (["failed", "paused"].includes(job.status)) {
-          const resume = document.createElement("button");
-          resume.type = "button";
-          resume.className = "resume-button";
-          resume.textContent = "继续制作";
-          resume.addEventListener("click", () => resumeJob(job.job_id, resume));
-          card.append(resume);
-        }
-      }
-      list.append(card);
-    });
-    if (automaticJob) openJobProgress(automaticJob, false);
-  } catch (_) { /* history is non-blocking */ }
-}
+/* ================= 初始化 ================= */
 
 async function init() {
+  window.addEventListener("hashchange", () => showView(currentRoute()));
+
   $("rss-form").addEventListener("submit", loadFeed);
   $("discovery-search-form").addEventListener("submit", searchDiscovery);
   $("discovery-top").addEventListener("click", loadDiscoveryTop);
   $("discovery-country").addEventListener("change", loadDiscoveryTop);
+
   $("episode-search").addEventListener("input", (event) => renderEpisodes(filterEpisodes(event.target.value)));
+  $("episode-select-all").addEventListener("click", () => {
+    state.episodes.forEach((episode) => state.checked.add(episode.id));
+    renderEpisodes(filterEpisodes($("episode-search").value));
+    updateBatchBar();
+  });
+  $("episode-select-none").addEventListener("click", () => {
+    state.checked.clear();
+    renderEpisodes(filterEpisodes($("episode-search").value));
+    updateBatchBar();
+  });
+  $("batch-start").addEventListener("click", () => {
+    stageEpisodes(state.episodes.filter((episode) => state.checked.has(episode.id)));
+  });
+  $("selected-start").addEventListener("click", () => {
+    if (state.selected) stageEpisodes([state.selected]);
+  });
+
+  $("staged-clear").addEventListener("click", () => {
+    state.staged = [];
+    renderStaged();
+  });
+  $("start-job").addEventListener("click", startBatch);
+  $("edit-settings").addEventListener("click", () => goTo("settings"));
+  $("refresh-history").addEventListener("click", loadHistory);
+  document.querySelectorAll(".preset").forEach((button) => button.addEventListener("click", () => applyPreset(button.dataset.preset)));
+
   $("translation-provider").addEventListener("change", () => updateModels());
   $("translation-model").addEventListener("change", updateSettingsSummary);
   $("voice-primary").addEventListener("change", updateSettingsSummary);
@@ -851,39 +1213,45 @@ async function init() {
   $("speaker-diarization-enabled").addEventListener("change", updateDiarizationControls);
   $("expected-speakers").addEventListener("change", updateSettingsSummary);
   $("separation").addEventListener("change", updateSettingsSummary);
-  $("start-job").addEventListener("click", startJob);
-  $("refresh-history").addEventListener("click", loadHistory);
-  document.querySelectorAll(".preset").forEach((button) => button.addEventListener("click", () => applyPreset(button.dataset.preset)));
-  $("open-settings").addEventListener("click", openSettings);
-  $("edit-settings").addEventListener("click", openSettings);
-  $("close-settings").addEventListener("click", closeSettings);
-  $("settings-cancel").addEventListener("click", closeSettings);
+  $("voice-clone-mode").addEventListener("change", updateCloneUI);
+  $("voice-clone-authorized").addEventListener("change", updateCloneUI);
   $("settings-form").addEventListener("submit", saveSettings);
   $("clear-keys").addEventListener("click", clearSavedKeys);
   $("test-qwen").addEventListener("click", () => testConnection("qwen"));
   $("test-deepseek").addEventListener("click", () => testConnection("deepseek"));
-  $("settings-dialog").addEventListener("click", (event) => {
-    if (event.target === $("settings-dialog")) closeSettings();
-  });
   ["voice-volume", "background-volume", "limiter", "voice-target-lufs", "voice-true-peak-db", "tts-speech-rate", "original-ducking-level", "duck-fade-seconds"].forEach((id) => {
     $(id).addEventListener("input", () => setRange(id, Number($(id).value)));
   });
   $("voice-loudness-enabled").addEventListener("change", updateSettingsSummary);
   $("preserve-tts-speed").addEventListener("change", updateSettingsSummary);
+
   updateModels();
   applyPreset("balanced");
+  updateCloneUI();
   $("rss-url").value = localStorage.getItem("podcastDubber.lastRss") || "";
+  showView(currentRoute());
+
   try {
     const health = await api("/api/health");
     populateVoices(health.voice_catalog || []);
+    const ffmpegOk = Boolean(health.ffmpeg);
+    $("sidebar-ffmpeg-text").textContent = ffmpegOk ? "FFmpeg 就绪" : "FFmpeg 未安装";
+    $("sidebar-ffmpeg-dot").classList.add(ffmpegOk ? "ok" : "bad");
+    if (!health.ready) message($("rss-message"), "需要先安装 FFmpeg 才能制作音频");
     await loadSavedFeeds();
     await loadSettings();
-    if (!health.ready) message($("rss-message"), "需要先安装 FFmpeg 才能制作音频");
   } catch (error) {
+    $("sidebar-ffmpeg-text").textContent = "服务连接失败";
+    $("sidebar-ffmpeg-dot").classList.add("bad");
     message($("rss-message"), error.message);
   }
   loadDiscoveryTop();
   loadHistory();
+  await refreshQueue();
+  const working = workingJobs();
+  if (working.length && !state.activeJob) {
+    openJobProgress(working[0]);
+  }
 }
 
 document.addEventListener("DOMContentLoaded", init);
