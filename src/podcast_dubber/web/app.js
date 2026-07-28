@@ -424,7 +424,7 @@ function applyKeyStatus(provider, info = {}) {
   const target = $(`${provider}-key-status`);
   const input = $(`${provider}-key`);
   target.classList.toggle("configured", Boolean(info.configured));
-  const labels = { keychain: "已存钥匙串", session: "本次已设置", none: "未设置" };
+  const labels = { keychain: "已安全保存", session: "本次已设置", none: "未设置" };
   target.textContent = labels[info.storage] || (info.configured ? "已设置" : "未设置");
   input.placeholder = info.configured ? "已安全设置；留空继续使用" : provider === "qwen" ? "sk-ws-…" : "sk-…";
 }
@@ -517,7 +517,7 @@ async function clearSavedKeys() {
     $("qwen-key").value = "";
     $("deepseek-key").value = "";
     applySettings(settings);
-    showSettingsMessage("已从内存和 macOS 钥匙串清除", "ok");
+    showSettingsMessage("已从内存和系统安全存储清除", "ok");
   } catch (error) {
     showSettingsMessage(error.message, "error");
   } finally {

@@ -9,16 +9,28 @@
     <link rel="stylesheet" href="/styles.css">
   </head>
   <body>
-    <div class="ambient ambient-one"></div>
-    <div class="ambient ambient-two"></div>
+    <div class="ambient ambient-one" aria-hidden="true"></div>
+    <div class="ambient ambient-two" aria-hidden="true"></div>
+    <div class="ambient-grid" aria-hidden="true"></div>
+
     <header class="topbar">
       <a class="brand" href="#top" aria-label="回声译制台首页">
-        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
-        <span>回声译制台</span>
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <path d="M4 10v4"/><path d="M8.5 7v10"/><path d="M13 4v16"/><path d="M17.5 8v8"/><path d="M21 11v2"/>
+          </svg>
+        </span>
+        <span class="brand-name">回声译制台<small>Podcast Dubber</small></span>
       </a>
       <div class="top-actions">
-        <div class="local-badge"><span></span>仅在这台 Mac 运行</div>
-        <button id="open-settings" class="settings-button" type="button"><i aria-hidden="true">⚙</i> 设置</button>
+        <div class="local-badge"><span></span>仅在这台电脑运行</div>
+        <button id="open-settings" class="settings-button" type="button">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.2"/>
+            <path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.11-1.56 1.7 1.7 0 0 0-1.87.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09A1.7 1.7 0 0 0 4.65 8.9a1.7 1.7 0 0 0-.34-1.87l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.08A1.7 1.7 0 0 0 10.12 3V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.08a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.51 1.03z"/>
+          </svg>
+          设置
+        </button>
       </div>
     </header>
 
@@ -28,23 +40,27 @@
           <div>
             <p class="section-kicker">本机设置中心</p>
             <h2 id="settings-title">模型与制作默认值</h2>
-            <span>密钥不回显；普通设置保存在这台 Mac。</span>
+            <span>密钥不回显；普通设置只保存在这台电脑。</span>
           </div>
-          <button id="close-settings" class="dialog-close" type="button" aria-label="关闭设置">×</button>
+          <button id="close-settings" class="dialog-close" type="button" aria-label="关闭设置">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
         </header>
         <form id="settings-form">
           <div class="config-grid settings-grid">
             <fieldset class="panel credentials-panel">
               <legend>模型与密钥</legend>
-              <p class="panel-note">可仅在本次运行内存中使用，或保存到 macOS 钥匙串。</p>
+              <p class="panel-note">可仅在本次运行内存中使用，或保存到系统安全存储（Windows DPAPI / macOS 钥匙串）。</p>
               <label>千问 API Key <span id="qwen-key-status" class="key-status">未设置</span>
                 <input id="qwen-key" type="password" autocomplete="new-password" placeholder="sk-ws-…">
               </label>
               <label>千问 Workspace Host
                 <input id="qwen-host" type="text" autocomplete="off" placeholder="你的工作空间域名（自动补 /api/v1）">
               </label>
-              <button id="test-qwen" class="connection-button" type="button">测试千问连接</button>
-              <span id="qwen-test-result" class="connection-result" role="status"></span>
+              <div class="connection-row">
+                <button id="test-qwen" class="connection-button" type="button">测试千问连接</button>
+                <span id="qwen-test-result" class="connection-result" role="status"></span>
+              </div>
               <div class="field-row">
                 <label>译配模型
                   <select id="translation-provider">
@@ -63,8 +79,10 @@
                 <label>DeepSeek API Host
                   <input id="deepseek-host" type="text" value="https://api.deepseek.com" autocomplete="off">
                 </label>
-                <button id="test-deepseek" class="connection-button" type="button">测试 DeepSeek 连接</button>
-                <span id="deepseek-test-result" class="connection-result" role="status"></span>
+                <div class="connection-row">
+                  <button id="test-deepseek" class="connection-button" type="button">测试 DeepSeek 连接</button>
+                  <span id="deepseek-test-result" class="connection-result" role="status"></span>
+                </div>
               </div>
             </fieldset>
 
@@ -94,7 +112,7 @@
                 <select id="voice-secondary"></select>
               </label>
               <div class="voice-note">
-                <span aria-hidden="true">◉</span>
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16.5v.01"/></svg>
                 <p>自动模式会参考音高、语速和能量。也可以手动选接近的年龄层与音色。</p>
               </div>
               <div class="range-field">
@@ -155,7 +173,7 @@
           </div>
           <label class="keychain-check">
             <input id="save-keychain" type="checkbox">
-            <span><strong>保存新输入的密钥到 macOS 钥匙串</strong><small>不勾选则只在本次服务运行期间保存在内存。</small></span>
+            <span><strong>保存新输入的密钥到系统安全存储</strong><small>不勾选则只在本次服务运行期间保存在内存。</small></span>
           </label>
           <div class="settings-footer">
             <button id="clear-keys" class="danger-button" type="button">清除已保存密钥</button>
@@ -169,11 +187,13 @@
 
     <main id="top">
       <section class="hero">
-        <div class="eyebrow">ENGLISH → 中文播客</div>
+        <div class="hero-glow" aria-hidden="true"></div>
+        <div class="eyebrow"><span class="eyebrow-dot" aria-hidden="true"></span>ENGLISH → 中文播客</div>
         <h1>给一条 RSS，<br><em>做出你的中文版本。</em></h1>
         <p>选一期英文播客，自动完成转写、译配、中文配音、时间轴对齐和原音效混音。密钥只在当前任务的内存里停留。</p>
         <form id="rss-form" class="rss-bar">
           <label class="sr-only" for="rss-url">播客 RSS 地址</label>
+          <svg class="rss-icon" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M5 12a7 7 0 0 1 7 7M5 5a14 14 0 0 1 14 14"/><circle cx="6" cy="18" r="1.6" fill="currentColor" stroke="none"/></svg>
           <input id="rss-url" name="rss-url" type="url" required placeholder="https://example.com/podcast/feed.xml" autocomplete="url">
           <button id="rss-submit" type="submit"><span>读取节目</span><b aria-hidden="true">→</b></button>
         </form>
@@ -189,7 +209,7 @@
 
       <section id="discovery-section" class="workspace discovery-workspace" aria-labelledby="discovery-title" aria-busy="false">
         <div class="section-head compact discovery-head">
-          <span class="step-number">发现</span>
+          <span class="step-number"><i aria-hidden="true"></i>发现</span>
           <div>
             <p class="section-kicker">POPULAR ENGLISH PODCASTS</p>
             <h2 id="discovery-title">发现英文播客</h2>
@@ -200,6 +220,7 @@
           <div class="discovery-toolbar">
             <form id="discovery-search-form" class="discovery-search">
               <label class="sr-only" for="discovery-query">搜索英文播客</label>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
               <input id="discovery-query" type="search" minlength="2" maxlength="100" placeholder="搜索节目或作者，例如 Serial、NPR…" autocomplete="off">
               <button id="discovery-search-submit" type="submit">搜索</button>
             </form>
@@ -225,7 +246,7 @@
 
       <section id="feed-section" class="workspace hidden" aria-labelledby="feed-title">
         <div class="section-head">
-          <span class="step-number">01</span>
+          <span class="step-number"><i aria-hidden="true"></i>01</span>
           <div>
             <p class="section-kicker">选择原节目</p>
             <h2 id="feed-title">播客单集</h2>
@@ -250,7 +271,7 @@
 
       <section id="selection-section" class="workspace hidden" aria-labelledby="selection-title">
         <div class="section-head">
-          <span class="step-number">02</span>
+          <span class="step-number"><i aria-hidden="true"></i>02</span>
           <div>
             <p class="section-kicker">确认与试听</p>
             <h2 id="selection-title">已选单集</h2>
@@ -262,13 +283,16 @@
             <h3 id="selected-title"></h3>
             <p id="selected-description"></p>
           </div>
-          <audio id="source-audio" controls preload="none"></audio>
+          <div class="audio-card">
+            <span class="audio-card-label">原版试听</span>
+            <audio id="source-audio" controls preload="none"></audio>
+          </div>
         </article>
       </section>
 
       <section id="config-section" class="workspace hidden" aria-labelledby="config-title">
         <div class="section-head">
-          <span class="step-number">03</span>
+          <span class="step-number"><i aria-hidden="true"></i>03</span>
           <div>
             <p class="section-kicker">推荐配置</p>
             <h2 id="config-title">决定成品听感</h2>
@@ -312,7 +336,7 @@
 
       <section id="progress-section" class="workspace hidden" aria-labelledby="progress-title">
         <div class="section-head">
-          <span class="step-number">04</span>
+          <span class="step-number"><i aria-hidden="true"></i>04</span>
           <div>
             <p class="section-kicker">制作进度</p>
             <h2 id="progress-title">正在处理</h2>
@@ -348,7 +372,10 @@
               <span>中文版本已完成</span>
               <h3 id="result-title"></h3>
             </div>
-            <audio id="result-audio" controls preload="metadata"></audio>
+            <div class="audio-card">
+              <span class="audio-card-label">成品试听</span>
+              <audio id="result-audio" controls preload="metadata"></audio>
+            </div>
             <div class="download-row">
               <a id="download-mp3" class="download-primary" download>下载 MP3</a>
               <a id="download-wav" download>下载 WAV</a>
@@ -360,7 +387,7 @@
 
       <section class="workspace history-section" aria-labelledby="history-title">
         <div class="section-head compact">
-          <span class="step-number">05</span>
+          <span class="step-number"><i aria-hidden="true"></i>05</span>
           <div>
             <p class="section-kicker">本机记录</p>
             <h2 id="history-title">最近作品</h2>
