@@ -25,3 +25,7 @@ work/*
 !work/.gitkeep
 outputs/*
 !outputs/.gitkeep
+
+# PyInstaller artifacts
+build/
+dist/

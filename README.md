@@ -54,7 +54,27 @@ RSS / 播客单集
 
 当前版本为 **0.1.0 Alpha**，适合个人、本机、可人工试听的制作流程，不是无人值守的发布服务。不同播客的录音结构差异很大，自动说话人分离、翻译、音色匹配和混音都需要最终试听检查。
 
-网页设置中心目前依赖 macOS 钥匙串，因此推荐在 macOS 上使用网页界面。分阶段 CLI 可在具备 Python、FFmpeg 和相应 API 凭据的其他系统上运行，但尚未作为正式支持平台持续验证。
+服务只监听 `127.0.0.1`。API Key 默认只保存在当前服务进程的内存中；若你在设置中心明确勾选，可保存到系统安全存储（macOS 钥匙串 / Windows DPAPI）。浏览器、普通设置 JSON、任务记录和 `localStorage` 都不会保存或回显完整密钥。普通模型、声线和混音默认值保存在 `work/.podcast-dubber-settings.json`。
+
+## Windows 桌面应用
+
+在 Windows 上可以把本机网页包进原生窗口（基于系统自带的 Edge WebView2），双击即用：
+
+```powershell
+# 开发模式：直接用当前源码开桌面窗口
+.venv\Scripts\python -m podcast_dubber.cli app
+
+# 构建免安装 exe（产物在 dist\PodcastDubber\）
+powershell -NoProfile -ExecutionPolicy Bypass -File packaging\build_windows.ps1
+```
+
+- 构建脚本会自动创建 `.venv`、安装依赖（含 pywebview、PyInstaller）、跑测试、生成图标并打包；产物是 `dist\PodcastDubber\PodcastDubber.exe` 免安装文件夹，整个拷走即可。
+- 桌面版的数据（`work/`、`outputs/`）放在 `%LOCALAPPDATA%\PodcastDubber`，不会写在 exe 旁边。
+- 密钥在设置中心勾选保存后使用 Windows DPAPI 按当前用户加密，存放在数据目录的 `.podcast-dubber-secrets.json`。
+- 仍然需要 FFmpeg 和 FFprobe 在 PATH 中（例如 `winget install Gyan.FFmpeg`）。
+- 未安装 pywebview 时 `app` 命令会回退为打开系统浏览器，与 `serve` 一致。
+
+设置界面在 macOS 和 Windows 上都有原生体验（钥匙串 / DPAPI 安全存储）；分阶段 CLI 可在具备 Python、FFmpeg 和相应 API 凭据的其他系统上运行，但尚未作为正式支持平台持续验证。
 
 ## 系统要求
 

@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import urllib.parse
@@ -112,14 +113,16 @@ def _speaker_count(value: Any) -> int:
 
 def _clone_or_copy(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(
-        ["cp", "-c", str(source), str(destination)],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        check=False,
-    )
-    if result.returncode != 0:
-        shutil.copy2(source, destination)
+    if sys.platform == "darwin":
+        result = subprocess.run(
+            ["cp", "-c", str(source), str(destination)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+        )
+        if result.returncode == 0:
+            return
+    shutil.copy2(source, destination)
 
 
 def _api_base(value: str, *, default: str, suffix: str = "") -> str:

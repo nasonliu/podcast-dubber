@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import ctypes
 import getpass
 import json
@@ -214,10 +215,111 @@ class MacOSKeychain:
                 self.core_foundation.CFRelease(item)
 
 
+class _DATA_BLOB(ctypes.Structure):
+    _fields_ = [
+        ("cbData", ctypes.c_ulong),
+        ("pbData", ctypes.POINTER(ctypes.c_char)),
+    ]
+
+
+def _dpapi_protect(data: bytes) -> bytes:
+    blob_in = _DATA_BLOB(
+        len(data),
+        ctypes.cast(ctypes.create_string_buffer(data, len(data)), ctypes.POINTER(ctypes.c_char)),
+    )
+    blob_out = _DATA_BLOB()
+    if not ctypes.windll.crypt32.CryptProtectData(
+        ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out)
+    ):
+        raise WorkflowError("Windows DPAPI 加密失败")
+    try:
+        return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(blob_out.pbData)
+
+
+def _dpapi_unprotect(data: bytes) -> bytes:
+    blob_in = _DATA_BLOB(
+        len(data),
+        ctypes.cast(ctypes.create_string_buffer(data, len(data)), ctypes.POINTER(ctypes.c_char)),
+    )
+    blob_out = _DATA_BLOB()
+    if not ctypes.windll.crypt32.CryptUnprotectData(
+        ctypes.byref(blob_in), None, None, None, None, 0, ctypes.byref(blob_out)
+    ):
+        raise WorkflowError("Windows DPAPI 解密失败（密文可能属于其他 Windows 用户）")
+    try:
+        return ctypes.string_at(blob_out.pbData, blob_out.cbData)
+    finally:
+        ctypes.windll.kernel32.LocalFree(blob_out.pbData)
+
+
+class WindowsSecretStore:
+    """DPAPI-backed secret store: values are encrypted for the current Windows user.
+
+    Ciphertext is base64-encoded into a small JSON file next to the regular
+    settings file, mirroring the MacOSKeychain get/set/delete interface.
+    """
+
+    def __init__(self, path: Path):
+        self.path = path
+        self._lock = threading.RLock()
+
+    def _load(self) -> dict[str, str]:
+        try:
+            value = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return {}
+        return {key: str(item) for key, item in value.items()} if isinstance(value, dict) else {}
+
+    def get(self, service: str) -> str | None:
+        with self._lock:
+            encoded = self._load().get(service)
+            if not encoded:
+                return None
+            try:
+                return _dpapi_unprotect(base64.b64decode(encoded)).decode("utf-8")
+            except (ValueError, OSError, UnicodeDecodeError, WorkflowError):
+                return None
+
+    def set(self, service: str, value: str) -> None:
+        with self._lock:
+            data = self._load()
+            data[service] = base64.b64encode(_dpapi_protect(value.encode("utf-8"))).decode("ascii")
+            atomic_write_json(self.path, data)
+
+    def delete(self, service: str) -> None:
+        with self._lock:
+            data = self._load()
+            if service in data:
+                data.pop(service)
+                atomic_write_json(self.path, data)
+
+
+class SessionOnlySecretStore:
+    """Fallback for platforms without a supported secure store."""
+
+    def get(self, service: str) -> str | None:
+        return None
+
+    def set(self, service: str, value: str) -> None:
+        raise WorkflowError("当前系统不支持安全保存密钥，密钥仅保留在本次运行的内存中")
+
+    def delete(self, service: str) -> None:
+        return None
+
+
 class SettingsStore:
     def __init__(self, root: Path, keychain: Any | None = None):
         self.path = root.resolve() / "work" / ".podcast-dubber-settings.json"
-        self.keychain = keychain if keychain is not None else MacOSKeychain()
+        if keychain is not None:
+            self.keychain = keychain
+        elif sys.platform == "darwin":
+            self.keychain = MacOSKeychain()
+        elif sys.platform == "win32":
+            self.keychain = WindowsSecretStore(self.path.with_name(".podcast-dubber-secrets.json"))
+        else:
+            self.keychain = SessionOnlySecretStore()
         self.session_keys: dict[str, str] = {}
         self._lock = threading.RLock()
 
@@ -253,7 +355,7 @@ class SettingsStore:
                     "storage": "keychain" if persisted else "session" if session else "none",
                 }
         result["keys"] = keys
-        result["keychain_available"] = sys.platform == "darwin"
+        result["keychain_available"] = sys.platform in {"darwin", "win32"}
         return result
 
     def save(self, payload: dict[str, Any]) -> dict[str, Any]:

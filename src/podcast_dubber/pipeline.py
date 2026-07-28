@@ -1569,59 +1569,116 @@ def align(
             }
         )
     script = paths.work / "dialogue-mix.ffscript"
-    filters = []
-    labels = []
     output_duration = max(total_duration, max(item["actual_end"] for item in placements))
-    if preserve_speed:
-        previous_end = 0.0
-        for index, placement in enumerate(placements):
-            gap = max(0.0, placement["actual_start"] - previous_end)
-            if gap >= 0.001:
-                gap_label = f"s{index}"
-                filters.append(f"anullsrc=r=48000:cl=stereo:d={gap:.6f}[{gap_label}]")
-                labels.append(f"[{gap_label}]")
-            labels.append(f"[{index}:a]")
-            previous_end = placement["actual_end"]
-        tail = max(0.0, output_duration - previous_end)
-        if tail >= 0.001:
-            filters.append(f"anullsrc=r=48000:cl=stereo:d={tail:.6f}[tail]")
-            labels.append("[tail]")
-        filters.append("".join(labels) + f"concat=n={len(labels)}:v=0:a=1[mix]")
-    else:
-        for index, placement in enumerate(placements):
-            label = f"d{index}"
-            delay = max(0, int(round(placement["actual_start"] * 1000)))
-            filters.append(f"[{index}:a]adelay={delay}|{delay}[{label}]")
-            labels.append(f"[{label}]")
-        filters.append(
-            "".join(labels)
-            + f"amix=inputs={len(labels)}:duration=longest:dropout_transition=0,"
-            + f"apad=whole_dur={output_duration:.6f},atrim=duration={output_duration:.6f}[mix]"
-        )
-    script.write_text(";\n".join(filters) + "\n", encoding="utf-8")
-    args = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
-    for item in inputs:
-        args.extend(["-i", str(item)])
-    args.extend(
-        [
-            "-filter_complex_script",
-            str(script),
-            "-map",
-            "[mix]",
-            "-ar",
-            "48000",
-            "-ac",
-            "2",
-            "-c:a",
-            "pcm_s16le",
-            str(paths.dialogue_mix.with_suffix(".tmp.wav")),
-        ]
-    )
     dialogue_temporary = paths.dialogue_mix.with_suffix(".tmp.wav")
     if dialogue_temporary.exists():
         dialogue_temporary.unlink()
-    try:
+
+    def _run_merge(merge_inputs: list[Path], merge_filters: list[str], output: Path) -> None:
+        script.write_text(";\n".join(merge_filters) + "\n", encoding="utf-8")
+        args = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+        for item in merge_inputs:
+            args.extend(["-i", str(item)])
+        args.extend(
+            [
+                "-filter_complex_script",
+                str(script),
+                "-map",
+                "[mix]",
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-c:a",
+                "pcm_s16le",
+                str(output),
+            ]
+        )
         run_command(args)
+
+    def _sequence_filters(
+        chunk: list[dict[str, Any]], previous_end: float, tail_seconds: float
+    ) -> tuple[list[str], float]:
+        """Gap/clip concat filters for one chunk of placements (preserve_speed)."""
+        chunk_filters: list[str] = []
+        labels: list[str] = []
+        for offset, placement in enumerate(chunk):
+            gap = max(0.0, placement["actual_start"] - previous_end)
+            if gap >= 0.001:
+                gap_label = f"s{offset}"
+                chunk_filters.append(f"anullsrc=r=48000:cl=stereo:d={gap:.6f}[{gap_label}]")
+                labels.append(f"[{gap_label}]")
+            labels.append(f"[{offset}:a]")
+            previous_end = placement["actual_end"]
+        if tail_seconds >= 0.001:
+            chunk_filters.append(f"anullsrc=r=48000:cl=stereo:d={tail_seconds:.6f}[tail]")
+            labels.append("[tail]")
+        chunk_filters.append("".join(labels) + f"concat=n={len(labels)}:v=0:a=1[mix]")
+        return chunk_filters, previous_end
+
+    merge_batch_size = 64
+    try:
+        if preserve_speed and len(inputs) > merge_batch_size:
+            # Windows caps the command line near 32k chars; long episodes need batched merges.
+            parts: list[Path] = []
+            previous_end = 0.0
+            for batch_start in range(0, len(placements), merge_batch_size):
+                chunk = placements[batch_start : batch_start + merge_batch_size]
+                chunk_inputs = inputs[batch_start : batch_start + merge_batch_size]
+                is_last = batch_start + merge_batch_size >= len(placements)
+                chunk_end = float(chunk[-1]["actual_end"])
+                tail = max(0.0, output_duration - chunk_end) if is_last else 0.0
+                filters, _ = _sequence_filters(chunk, previous_end, tail)
+                previous_end = chunk_end
+                part = paths.work / f"dialogue-part-{len(parts):04d}.wav"
+                _run_merge(chunk_inputs, filters, part)
+                parts.append(part)
+            list_file = paths.work / "dialogue-parts.concat.txt"
+            list_file.write_text(
+                "".join(f"file '{part.name}'\n" for part in parts), encoding="utf-8"
+            )
+            run_command(
+                [
+                    "ffmpeg",
+                    "-hide_banner",
+                    "-loglevel",
+                    "error",
+                    "-y",
+                    "-f",
+                    "concat",
+                    "-safe",
+                    "0",
+                    "-i",
+                    str(list_file),
+                    "-c",
+                    "copy",
+                    str(dialogue_temporary),
+                ]
+            )
+            for part in parts:
+                part.unlink(missing_ok=True)
+            list_file.unlink(missing_ok=True)
+        else:
+            if not preserve_speed and len(inputs) > 200:
+                raise WorkflowError("片段过多，旧式窗口对齐暂无法汇总；请使用默认的统一节奏模式")
+            filters = []
+            labels = []
+            if preserve_speed:
+                filters, _ = _sequence_filters(
+                    placements, 0.0, max(0.0, output_duration - placements[-1]["actual_end"])
+                )
+            else:
+                for index, placement in enumerate(placements):
+                    label = f"d{index}"
+                    delay = max(0, int(round(placement["actual_start"] * 1000)))
+                    filters.append(f"[{index}:a]adelay={delay}|{delay}[{label}]")
+                    labels.append(f"[{label}]")
+                filters.append(
+                    "".join(labels)
+                    + f"amix=inputs={len(labels)}:duration=longest:dropout_transition=0,"
+                    + f"apad=whole_dur={output_duration:.6f},atrim=duration={output_duration:.6f}[mix]"
+                )
+            _run_merge(inputs, filters, dialogue_temporary)
         os.replace(dialogue_temporary, paths.dialogue_mix)
     finally:
         if dialogue_temporary.exists():

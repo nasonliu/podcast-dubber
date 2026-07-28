@@ -6,6 +6,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -165,8 +166,11 @@ def run_command(
             text=True,
             stdout=subprocess.PIPE if capture else None,
             stderr=subprocess.PIPE if capture else None,
+            creationflags=subprocess.CREATE_NO_WINDOW if sys.platform == "win32" else 0,
         )
     except FileNotFoundError as exc:
+        if getattr(exc, "winerror", 2) != 2:
+            raise WorkflowError(f"command failed to start ({exc}): {' '.join(str(a) for a in args[:3])}…") from exc
         raise WorkflowError(f"command not found: {args[0]}") from exc
     except subprocess.CalledProcessError as exc:
         detail = (exc.stderr or exc.stdout or "").strip()

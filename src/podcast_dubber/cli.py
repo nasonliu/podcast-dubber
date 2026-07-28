@@ -116,6 +116,8 @@ def build_parser() -> argparse.ArgumentParser:
     command.add_argument("--host", default="127.0.0.1")
     command.add_argument("--port", type=int, default=8765)
 
+    sub.add_parser("app", help="open the local interface in a desktop window")
+
     return parser
 
 
@@ -189,6 +191,10 @@ def main(argv: list[str] | None = None) -> int:
             from .webapp import serve
 
             serve(args.root, args.host, args.port)
+        elif args.command == "app":
+            from .desktop import main as desktop_main
+
+            return desktop_main(args.root)
         else:
             parser.error(f"unknown command: {args.command}")
         return 0
