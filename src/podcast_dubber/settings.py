@@ -32,6 +32,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "tts_speech_rate": 1.0,
     "original_ducking_level": 0.10,
     "duck_fade_seconds": 0.35,
+    "voice_clone_mode": "off",
+    "voice_clone_authorized": False,
 }
 
 KEYCHAIN_SERVICES = {
@@ -59,6 +61,10 @@ def _validated_preferences(value: dict[str, Any]) -> dict[str, Any]:
         raise WorkflowError("保持中文原速开关必须是布尔值")
     if not isinstance(result["speaker_diarization_enabled"], bool):
         raise WorkflowError("说话人分离开关必须是布尔值")
+    if result["voice_clone_mode"] not in {"off", "qwen", "local"}:
+        raise WorkflowError("无效的声音克隆模式")
+    if not isinstance(result["voice_clone_authorized"], bool):
+        raise WorkflowError("声音克隆授权开关必须是布尔值")
     try:
         result["expected_speakers"] = int(result["expected_speakers"])
     except (TypeError, ValueError) as exc:

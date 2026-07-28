@@ -35,6 +35,7 @@ from .pipeline import (
     QWEN_VOICE_CATALOG,
     align,
     analyze_prosody,
+    enroll_qwen_voice,
     init_job,
     job_status,
     mix,
@@ -48,6 +49,12 @@ from .pipeline import (
 )
 from .rss import fetch_feed
 from .settings import SettingsStore
+from .voices import (
+    SpeakerVoiceStore,
+    build_speaker_reference,
+    feed_key_for,
+    sanitize_voice_prefix,
+)
 
 
 WEB_ROOT = Path(__file__).with_name("web")
@@ -244,6 +251,7 @@ class JobRegistry:
     def __init__(self, root: Path, settings: SettingsStore | None = None):
         self.root = root.resolve()
         self.settings = settings or SettingsStore(self.root)
+        self.server_voices = SpeakerVoiceStore(self.root)
         self._jobs: dict[str, dict[str, Any]] = {}
         self._lock = threading.RLock()
         self._pipeline_lock = threading.Lock()
@@ -493,6 +501,16 @@ class JobRegistry:
                 config.get("duck_fade_seconds", 0.35), "原声淡变时间", 0.05, 2
             ),
         }
+        voice_clone_mode = str(config.get("voice_clone_mode", "off"))
+        if voice_clone_mode not in {"off", "qwen", "local"}:
+            raise WorkflowError("无效的声音克隆模式")
+        voice_clone_authorized = _boolean(
+            config.get("voice_clone_authorized", False), "声音克隆授权开关"
+        )
+        if voice_clone_mode != "off" and not voice_clone_authorized:
+            raise WorkflowError("声音克隆需要你确认拥有每位说话人的明确授权")
+        public_config["voice_clone_mode"] = voice_clone_mode
+        public_config["voice_clone_authorized"] = voice_clone_authorized
         public_config["asr_model"] = (
             "fun-asr"
             if public_config["speaker_diarization_enabled"]
@@ -717,6 +735,81 @@ class JobRegistry:
         thread.start()
         return self.get(revision_id)
 
+    def _assign_speaker_voices(
+        self,
+        job_id: str,
+        paths: JobPaths,
+        config: dict[str, Any],
+        fallback_voices: list[str],
+    ) -> tuple[dict[str, str] | None, dict[str, dict[str, Any]]]:
+        """One stable voice per speaker per feed; clone new speakers when enabled."""
+        manifest = load_manifest(paths)
+        recommendation = manifest.get("voice_recommendation", {})
+        if not isinstance(recommendation, dict):
+            recommendation = {}
+        speaker_order = [str(speaker) for speaker in recommendation.get("speaker_order", [])]
+        if not speaker_order:
+            return None, {}
+        podcast = manifest.get("podcast", {})
+        if not isinstance(podcast, dict):
+            podcast = {}
+        feed_url = str(podcast.get("feed_url", ""))
+        feed_title = str(podcast.get("title", ""))
+        feed_key = feed_key_for(feed_url, feed_title)
+        clone_mode = str(config.get("voice_clone_mode", "off"))
+        configured_voices = list(config.get("voice_ids") or [])
+        store = self.server_voices
+        speaker_voices: dict[str, str] = {}
+        clone_voices: dict[str, dict[str, Any]] = {}
+        for index, speaker in enumerate(speaker_order):
+            entry = store.speaker_entry(feed_key, speaker)
+            if entry is None:
+                configured = (
+                    str(configured_voices[index]) if index < len(configured_voices) else "auto"
+                )
+                if clone_mode != "off" and configured == "auto":
+                    self._log(job_id, f"为 {speaker} 构建克隆参考音频", 74)
+                    ref = build_speaker_reference(paths, speaker)
+                    central_ref = self.root / "work" / "voice-ref" / feed_key / f"{speaker}.wav"
+                    central_ref.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(ref, central_ref)
+                    if clone_mode == "qwen":
+                        self._log(job_id, f"为 {speaker} 创建千问克隆音色（约 0.01 元，90 天免费额度内不计费）", 74)
+                        voice_id = enroll_qwen_voice(
+                            central_ref, sanitize_voice_prefix(feed_title, index)
+                        )
+                        entry = {
+                            "kind": "qwen-clone",
+                            "voice": voice_id,
+                            "ref_audio": str(central_ref),
+                            "label": f"千问克隆音色（{speaker}）",
+                        }
+                    else:
+                        entry = {
+                            "kind": "local-clone",
+                            "voice": "",
+                            "ref_audio": str(central_ref),
+                            "label": f"本机克隆音色（{speaker}）",
+                        }
+                else:
+                    chosen = (
+                        configured
+                        if configured != "auto"
+                        else fallback_voices[min(index, len(fallback_voices) - 1)]
+                    )
+                    entry = {"kind": "system", "voice": chosen, "label": "系统声线"}
+                store.set_speaker_entry(feed_key, feed_title, speaker, entry)
+                self._log(
+                    job_id,
+                    f"{speaker} 声线已固定并保存：{entry.get('label') or entry['kind']}",
+                    74,
+                )
+            if entry["kind"] == "system":
+                speaker_voices[speaker] = str(entry["voice"])
+            else:
+                clone_voices[speaker] = entry
+        return speaker_voices or None, clone_voices
+
     def _continue_pipeline(
         self,
         job_id: str,
@@ -803,7 +896,7 @@ class JobRegistry:
             )
             recommended_voices = recommend_qwen_voices(paths)
             configured_voices = list(config["voice_ids"])
-            selected_voices = [
+            fallback_voices = [
                 (
                     recommended
                     if index >= len(configured_voices) or configured_voices[index] == "auto"
@@ -811,11 +904,16 @@ class JobRegistry:
                 )
                 for index, recommended in enumerate(recommended_voices)
             ]
+            speaker_voices, clone_voices = self._assign_speaker_voices(
+                job_id, paths, config, fallback_voices
+            )
             synthesize(
                 paths,
                 "qwen",
-                selected_voices,
+                fallback_voices,
                 speech_rate=config.get("tts_speech_rate", 1.0),
+                speaker_voices=speaker_voices,
+                clone_voices=clone_voices,
                 progress_callback=progress_callback,
             )
         alignment = load_manifest(paths).get("alignment", {})
@@ -1080,6 +1178,22 @@ class JobRegistry:
                     continue
         return sorted(live, key=lambda item: item.get("updated_at", 0), reverse=True)[:30]
 
+    def open_output_folder(self, job_id: str) -> dict[str, Any]:
+        validated_id = validate_job_id(job_id)
+        folder = (self.root / "outputs" / validated_id).resolve()
+        output_root = (self.root / "outputs").resolve()
+        if output_root not in folder.parents or not folder.is_dir():
+            raise WorkflowError("找不到成品文件夹")
+        if not any(folder.iterdir()):
+            raise WorkflowError("该任务还没有成品文件")
+        if sys.platform == "win32":
+            os.startfile(folder)  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.run(["open", str(folder)], check=False)
+        else:
+            subprocess.run(["xdg-open", str(folder)], check=False)
+        return {"opened": str(folder)}
+
 
 class PodcastDubberServer(ThreadingHTTPServer):
     daemon_threads = True
@@ -1186,6 +1300,8 @@ class PodcastDubberHandler(BaseHTTPRequestHandler):
                 )
             elif path == "/api/jobs":
                 self._json({"jobs": self.server.registry.list()})
+            elif path == "/api/voices":
+                self._json({"feeds": self.server.registry.server_voices.feeds()})
             elif path.startswith("/api/jobs/"):
                 job_id = path.rsplit("/", 1)[-1]
                 self._json(self.server.registry.get(job_id))
@@ -1242,6 +1358,9 @@ class PodcastDubberHandler(BaseHTTPRequestHandler):
             elif re.fullmatch(r"/api/jobs/[a-z0-9][a-z0-9_-]{0,63}/redo-asr", parsed.path):
                 job_id = parsed.path.split("/")[3]
                 self._json(self.server.registry.redo_asr(job_id, payload), HTTPStatus.ACCEPTED)
+            elif re.fullmatch(r"/api/jobs/[a-z0-9][a-z0-9_-]{0,63}/open-folder", parsed.path):
+                job_id = parsed.path.split("/")[3]
+                self._json(self.server.registry.open_output_folder(job_id))
             else:
                 self._error(WorkflowError("接口不存在"), HTTPStatus.NOT_FOUND)
         except WorkflowError as exc:

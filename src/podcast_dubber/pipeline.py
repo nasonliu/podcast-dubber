@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import array
+import base64
 import importlib.util
 import json
 import math
@@ -37,6 +38,7 @@ from .core import (
     validate_job_id,
 )
 from .rss import fetch_feed
+from .voices import synthesize_local_clone
 
 
 QWEN_VOICES = ("longanlingxin", "longanlufeng")
@@ -1246,6 +1248,80 @@ def translate(
     return len(merged)
 
 
+QWEN_VC_MODEL = "qwen3-tts-vc-2026-01-22"
+
+
+def enroll_qwen_voice(ref_audio: Path, preferred_name: str) -> str:
+    """Create a cloned voice via Qwen voice enrollment; returns the voice id."""
+    require_dashscope_key()
+    if not ref_audio.is_file():
+        raise WorkflowError(f"克隆参考音频不存在: {ref_audio}")
+    if ref_audio.stat().st_size > 9 * 1024 * 1024:
+        raise WorkflowError("克隆参考音频超过 10MB 限制")
+    encoded = base64.b64encode(ref_audio.read_bytes()).decode("ascii")
+    response = _http_json(
+        "POST",
+        f"{_dashscope_base_url()}/services/audio/tts/customization",
+        payload={
+            "model": "qwen-voice-enrollment",
+            "input": {
+                "action": "create",
+                "target_model": QWEN_VC_MODEL,
+                "preferred_name": preferred_name,
+                "audio": {"data": f"data:audio/wav;base64,{encoded}"},
+            },
+        },
+        timeout=300,
+    )
+    voice = str(response.get("output", {}).get("voice", "")).strip()
+    if not voice:
+        raise WorkflowError(f"千问声音复刻没有返回音色 ID: {response}")
+    return voice
+
+
+def _synthesize_qwen_vc(text: str, voice_id: str, destination: Path) -> None:
+    """Synthesize one segment with an enrolled (cloned) Qwen voice."""
+    response = _http_json(
+        "POST",
+        f"{_dashscope_base_url()}/services/aigc/multimodal-generation/generation",
+        payload={
+            "model": QWEN_VC_MODEL,
+            "input": {"text": text, "voice": voice_id, "language_type": "Chinese"},
+        },
+        timeout=180,
+    )
+    try:
+        audio_url = str(response["output"]["audio"]["url"])
+    except (KeyError, TypeError) as exc:
+        raise WorkflowError(f"Qwen voice-clone TTS response missing audio URL: {response}") from exc
+    temporary = destination.with_suffix(".vc-download")
+    if temporary.exists():
+        temporary.unlink()
+    try:
+        _download_to(audio_url, temporary)
+        run_command(
+            [
+                "ffmpeg",
+                "-hide_banner",
+                "-loglevel",
+                "error",
+                "-y",
+                "-i",
+                str(temporary),
+                "-ar",
+                "48000",
+                "-ac",
+                "2",
+                "-c:a",
+                "pcm_s16le",
+                str(destination),
+            ]
+        )
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
 def _speaker_voice_map(segments: list[dict[str, Any]], voices: tuple[str, ...]) -> dict[str, str]:
     result: dict[str, str] = {}
     for segment in segments:
@@ -1276,6 +1352,8 @@ def synthesize(
     *,
     speech_rate: float = 1.0,
     force: bool = False,
+    speaker_voices: dict[str, str] | None = None,
+    clone_voices: dict[str, dict[str, Any]] | None = None,
     progress_callback: ProgressCallback | None = None,
 ) -> int:
     translation = read_json(paths.translation)
@@ -1292,7 +1370,7 @@ def synthesize(
         )
         if not selected_voices or any(not _valid_qwen_voice(item) for item in selected_voices):
             raise WorkflowError("unsupported Qwen voice selection")
-        voices = _speaker_voice_map(segments, selected_voices)
+        voices = speaker_voices or _speaker_voice_map(segments, selected_voices)
         model = os.environ.get("PODCAST_TTS_MODEL", "qwen-audio-3.0-tts-plus")
         reused = 0
         generated = 0
@@ -1342,6 +1420,35 @@ def synthesize(
                     index,
                     len(segments),
                     f"中文配音已处理 {index}/{len(segments)} 段 · 标点段保留自然停顿",
+                    reused=reused,
+                    generated=generated,
+                    silent=silent,
+                )
+                continue
+            clone = (clone_voices or {}).get(segment["speaker"]) or {}
+            if clone.get("kind") == "qwen-clone" and clone.get("voice"):
+                _synthesize_qwen_vc(str(raw["zh_text"]), str(clone["voice"]), destination)
+                generated += 1
+                _emit_progress(
+                    progress_callback,
+                    "synthesize",
+                    index,
+                    len(segments),
+                    f"中文配音已生成 {index}/{len(segments)} 段 · 云端克隆音色",
+                    reused=reused,
+                    generated=generated,
+                    silent=silent,
+                )
+                continue
+            if clone.get("kind") == "local-clone" and clone.get("ref_audio"):
+                synthesize_local_clone(str(raw["zh_text"]), Path(clone["ref_audio"]), destination)
+                generated += 1
+                _emit_progress(
+                    progress_callback,
+                    "synthesize",
+                    index,
+                    len(segments),
+                    f"中文配音已生成 {index}/{len(segments)} 段 · 本机克隆音色",
                     reused=reused,
                     generated=generated,
                     silent=silent,
@@ -1435,10 +1542,17 @@ def synthesize(
     manifest["tts"] = {
         "provider": provider,
         "speaker_voices": voices,
+        "clone_voices": {
+            speaker: str(entry.get("kind", "")) for speaker, entry in (clone_voices or {}).items()
+        },
         "speech_rate": speech_rate,
         "uniform_speed_instruction": True,
         "ai_generated": True,
     }
+    if clone_voices:
+        manifest["disclosure"] = (
+            "本节目中文人声由 AI 合成；说话人音色经明确授权后克隆，仅供个人使用。"
+        )
     manifest.setdefault("status", {})["synthesized_at"] = now_iso()
     atomic_write_json(paths.manifest, manifest)
     return len(segments)

@@ -29,3 +29,8 @@ outputs/*
 # PyInstaller artifacts
 build/
 dist/
+
+# Local voice-clone environment (IndexTTS2)
+.venv-tts/
+models/
+vendor/
