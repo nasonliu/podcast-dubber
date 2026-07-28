@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="dark">
+    <meta name="description" content="把英文播客译配为保留原时间线和音效的中文版本">
+    <title>回声译制台 · Podcast Dubber</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <div class="ambient ambient-one"></div>
+    <div class="ambient ambient-two"></div>
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="回声译制台首页">
+        <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+        <span>回声译制台</span>
+      </a>
+      <div class="top-actions">
+        <div class="local-badge"><span></span>仅在这台 Mac 运行</div>
+        <button id="open-settings" class="settings-button" type="button"><i aria-hidden="true">⚙</i> 设置</button>
+      </div>
+    </header>
+
+    <dialog id="settings-dialog" aria-labelledby="settings-title">
+      <div class="settings-shell">
+        <header class="settings-head">
+          <div>
+            <p class="section-kicker">本机设置中心</p>
+            <h2 id="settings-title">模型与制作默认值</h2>
+            <span>密钥不回显；普通设置保存在这台 Mac。</span>
+          </div>
+          <button id="close-settings" class="dialog-close" type="button" aria-label="关闭设置">×</button>
+        </header>
+        <form id="settings-form">
+          <div class="config-grid settings-grid">
+            <fieldset class="panel credentials-panel">
+              <legend>模型与密钥</legend>
+              <p class="panel-note">可仅在本次运行内存中使用，或保存到 macOS 钥匙串。</p>
+              <label>千问 API Key <span id="qwen-key-status" class="key-status">未设置</span>
+                <input id="qwen-key" type="password" autocomplete="new-password" placeholder="sk-ws-…">
+              </label>
+              <label>千问 Workspace Host
+                <input id="qwen-host" type="text" autocomplete="off" placeholder="你的工作空间域名（自动补 /api/v1）">
+              </label>
+              <button id="test-qwen" class="connection-button" type="button">测试千问连接</button>
+              <span id="qwen-test-result" class="connection-result" role="status"></span>
+              <div class="field-row">
+                <label>译配模型
+                  <select id="translation-provider">
+                    <option value="deepseek">DeepSeek</option>
+                    <option value="qwen">阿里千问</option>
+                  </select>
+                </label>
+                <label>型号
+                  <select id="translation-model"></select>
+                </label>
+              </div>
+              <div id="deepseek-fields">
+                <label>DeepSeek API Key <span id="deepseek-key-status" class="key-status">未设置</span>
+                  <input id="deepseek-key" type="password" autocomplete="new-password" placeholder="sk-…">
+                </label>
+                <label>DeepSeek API Host
+                  <input id="deepseek-host" type="text" value="https://api.deepseek.com" autocomplete="off">
+                </label>
+                <button id="test-deepseek" class="connection-button" type="button">测试 DeepSeek 连接</button>
+                <span id="deepseek-test-result" class="connection-result" role="status"></span>
+              </div>
+            </fieldset>
+
+            <fieldset class="panel voice-panel">
+              <legend>说话人听感</legend>
+              <p class="panel-note">先识别不同说话人，再按各自音高和节奏匹配系统声线；这是听感匹配，不判断真人身份。</p>
+              <label class="loudness-toggle">
+                <input id="speaker-diarization-enabled" type="checkbox" checked>
+                <span><strong>自动区分不同说话人</strong><small>使用阿里 Fun-ASR；同一角色全片保持同一声线</small></span>
+              </label>
+              <label>预计说话人数
+                <select id="expected-speakers">
+                  <option value="0">自动估计</option>
+                  <option value="2">2 人</option>
+                  <option value="3">3 人</option>
+                  <option value="4">4 人</option>
+                  <option value="5">5 人</option>
+                  <option value="6">6 人</option>
+                  <option value="7">7 人</option>
+                  <option value="8">8 人</option>
+                </select>
+              </label>
+              <label>主要说话人
+                <select id="voice-primary"></select>
+              </label>
+              <label>第二说话人
+                <select id="voice-secondary"></select>
+              </label>
+              <div class="voice-note">
+                <span aria-hidden="true">◉</span>
+                <p>自动模式会参考音高、语速和能量。也可以手动选接近的年龄层与音色。</p>
+              </div>
+              <div class="range-field">
+                <label for="tts-speech-rate">全片中文语速</label><output id="tts-speech-rate-value">1.00×</output>
+                <input id="tts-speech-rate" type="range" min="0.8" max="1.2" step="0.05" value="1">
+              </div>
+              <label class="loudness-toggle">
+                <input id="preserve-tts-speed" type="checkbox" checked>
+                <span><strong>统一中文节奏</strong><small>不按英文窗口硬拉伸；仅以全片中位节奏做最多 ±15% 的音高保持校正</small></span>
+              </label>
+            </fieldset>
+
+            <fieldset class="panel mix-panel">
+              <legend>混音与分离</legend>
+              <p class="panel-note">分离仅用于说话人和表达分析；成品始终保留完整原播客，并在中文出现时平滑避让。</p>
+              <label class="loudness-toggle">
+                <input id="voice-loudness-enabled" type="checkbox" checked>
+                <span><strong>统一中文人声响度</strong><small>两遍 EBU R128 扫描，避免配音整体过小或忽大忽小</small></span>
+              </label>
+              <div class="range-field">
+                <label for="voice-target-lufs">目标人声响度</label><output id="voice-target-lufs-value">-18 LUFS</output>
+                <input id="voice-target-lufs" type="range" min="-24" max="-14" step="1" value="-18">
+              </div>
+              <div class="range-field">
+                <label for="voice-true-peak-db">人声真峰值</label><output id="voice-true-peak-db-value">-1.5 dBTP</output>
+                <input id="voice-true-peak-db" type="range" min="-4" max="-0.5" step="0.5" value="-1.5">
+              </div>
+              <div class="range-field">
+                <label for="voice-volume">中文人声</label><output id="voice-volume-value">110%</output>
+                <input id="voice-volume" type="range" min="0" max="2" step="0.05" value="1.1">
+              </div>
+              <div class="range-field">
+                <label for="background-volume">原播客整轨</label><output id="background-volume-value">100%</output>
+                <input id="background-volume" type="range" min="0" max="2" step="0.05" value="1">
+              </div>
+              <div class="range-field">
+                <label for="original-ducking-level">中文出现时原声保留</label><output id="original-ducking-level-value">10%</output>
+                <input id="original-ducking-level" type="range" min="0" max="0.8" step="0.02" value="0.10">
+              </div>
+              <div class="range-field">
+                <label for="duck-fade-seconds">原声淡入淡出</label><output id="duck-fade-seconds-value">0.35 秒</output>
+                <input id="duck-fade-seconds" type="range" min="0.1" max="1" step="0.05" value="0.35">
+              </div>
+              <div class="range-field">
+                <label for="limiter">峰值限制</label><output id="limiter-value">85%</output>
+                <input id="limiter" type="range" min="0.5" max="1" step="0.01" value="0.85">
+              </div>
+              <label>分析用人声分离
+                <select id="separation">
+                  <option value="auto">自动选择（推荐）</option>
+                  <option value="demucs">Demucs 高质量</option>
+                  <option value="center-cancel">中央声道抵消</option>
+                  <option value="frequency-gate">频段保留</option>
+                  <option value="silence">不保留原背景</option>
+                </select>
+              </label>
+            </fieldset>
+          </div>
+          <label class="keychain-check">
+            <input id="save-keychain" type="checkbox">
+            <span><strong>保存新输入的密钥到 macOS 钥匙串</strong><small>不勾选则只在本次服务运行期间保存在内存。</small></span>
+          </label>
+          <div class="settings-footer">
+            <button id="clear-keys" class="danger-button" type="button">清除已保存密钥</button>
+            <span id="settings-message" role="status"></span>
+            <button id="settings-cancel" class="secondary-button" type="button">取消</button>
+            <button id="save-settings" class="save-button" type="submit">保存设置</button>
+          </div>
+        </form>
+      </div>
+    </dialog>
+
+    <main id="top">
+      <section class="hero">
+        <div class="eyebrow">ENGLISH → 中文播客</div>
+        <h1>给一条 RSS，<br><em>做出你的中文版本。</em></h1>
+        <p>选一期英文播客，自动完成转写、译配、中文配音、时间轴对齐和原音效混音。密钥只在当前任务的内存里停留。</p>
+        <form id="rss-form" class="rss-bar">
+          <label class="sr-only" for="rss-url">播客 RSS 地址</label>
+          <input id="rss-url" name="rss-url" type="url" required placeholder="https://example.com/podcast/feed.xml" autocomplete="url">
+          <button id="rss-submit" type="submit"><span>读取节目</span><b aria-hidden="true">→</b></button>
+        </form>
+        <div id="rss-message" class="form-message" role="status"></div>
+        <div id="saved-feeds-section" class="saved-feeds hidden" aria-labelledby="saved-feeds-title">
+          <div class="saved-feeds-head">
+            <h2 id="saved-feeds-title">已保存播客</h2>
+            <span>选择后自动刷新最新单集</span>
+          </div>
+          <div id="saved-feed-list" class="saved-feed-list"></div>
+        </div>
+      </section>
+
+      <section id="discovery-section" class="workspace discovery-workspace" aria-labelledby="discovery-title" aria-busy="false">
+        <div class="section-head compact discovery-head">
+          <span class="step-number">发现</span>
+          <div>
+            <p class="section-kicker">POPULAR ENGLISH PODCASTS</p>
+            <h2 id="discovery-title">发现英文播客</h2>
+            <p class="discovery-note">浏览热门节目或搜索节目名称；只有点击节目后才会读取该节目的 RSS。</p>
+          </div>
+        </div>
+        <div class="discovery-panel">
+          <div class="discovery-toolbar">
+            <form id="discovery-search-form" class="discovery-search">
+              <label class="sr-only" for="discovery-query">搜索英文播客</label>
+              <input id="discovery-query" type="search" minlength="2" maxlength="100" placeholder="搜索节目或作者，例如 Serial、NPR…" autocomplete="off">
+              <button id="discovery-search-submit" type="submit">搜索</button>
+            </form>
+            <div class="discovery-chart-controls">
+              <label for="discovery-country">热门地区</label>
+              <select id="discovery-country">
+                <option value="us">美国</option>
+                <option value="gb">英国</option>
+                <option value="ca">加拿大</option>
+                <option value="au">澳大利亚</option>
+              </select>
+              <button id="discovery-top" type="button">查看热门榜</button>
+            </div>
+          </div>
+          <div class="discovery-result-head">
+            <strong id="discovery-result-title">热门节目</strong>
+            <span id="discovery-message" role="status" aria-live="polite">正在读取热门榜…</span>
+          </div>
+          <div id="discovery-list" class="discovery-list" role="list" aria-label="英文播客发现结果"></div>
+          <p class="discovery-attribution">热门榜来源于 Apple Podcasts；节目搜索由 Podcast Index 提供。节目资料与 RSS 归节目发布方所有。</p>
+        </div>
+      </section>
+
+      <section id="feed-section" class="workspace hidden" aria-labelledby="feed-title">
+        <div class="section-head">
+          <span class="step-number">01</span>
+          <div>
+            <p class="section-kicker">选择原节目</p>
+            <h2 id="feed-title">播客单集</h2>
+          </div>
+        </div>
+        <div class="feed-layout">
+          <aside class="feed-card">
+            <img id="feed-image" class="feed-image hidden" alt="">
+            <div class="feed-monogram" id="feed-monogram" aria-hidden="true">P</div>
+            <p id="feed-name">—</p>
+            <span id="feed-description">—</span>
+          </aside>
+          <div class="episode-browser">
+            <div class="episode-tools">
+              <label for="episode-search">共 <strong id="episode-count">0</strong> 期</label>
+              <input id="episode-search" type="search" placeholder="搜索标题…">
+            </div>
+            <div id="episode-list" class="episode-list" role="listbox" aria-label="播客单集"></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="selection-section" class="workspace hidden" aria-labelledby="selection-title">
+        <div class="section-head">
+          <span class="step-number">02</span>
+          <div>
+            <p class="section-kicker">确认与试听</p>
+            <h2 id="selection-title">已选单集</h2>
+          </div>
+        </div>
+        <article class="selected-episode">
+          <div>
+            <p id="selected-date" class="episode-date"></p>
+            <h3 id="selected-title"></h3>
+            <p id="selected-description"></p>
+          </div>
+          <audio id="source-audio" controls preload="none"></audio>
+        </article>
+      </section>
+
+      <section id="config-section" class="workspace hidden" aria-labelledby="config-title">
+        <div class="section-head">
+          <span class="step-number">03</span>
+          <div>
+            <p class="section-kicker">推荐配置</p>
+            <h2 id="config-title">决定成品听感</h2>
+          </div>
+        </div>
+
+        <div class="preset-grid" role="group" aria-label="混音预设">
+          <button class="preset active" type="button" data-preset="balanced">
+            <span class="preset-icon">◎</span>
+            <strong>均衡保真 <b>推荐</b></strong>
+            <small>对白清楚，同时保留音乐和现场感</small>
+          </button>
+          <button class="preset" type="button" data-preset="dialogue">
+            <span class="preset-icon">◒</span>
+            <strong>对白优先</strong>
+            <small>适合访谈、知识和信息密度高的节目</small>
+          </button>
+          <button class="preset" type="button" data-preset="ambience">
+            <span class="preset-icon">≋</span>
+            <strong>沉浸现场</strong>
+            <small>更突出音乐、环境和转场音效</small>
+          </button>
+        </div>
+
+        <div class="settings-summary">
+          <div><span>译配模型</span><strong id="summary-model">DeepSeek V4 Flash</strong></div>
+          <div><span>主声线</span><strong id="summary-voice">自动听感匹配</strong></div>
+          <div><span>混音</span><strong id="summary-mix">人声 110% · 背景 95%</strong></div>
+          <button id="edit-settings" type="button">调整详细设置</button>
+        </div>
+
+        <label class="rights-check">
+          <input id="rights-confirmed" type="checkbox">
+          <span>我确认自己拥有该录音，或其许可允许我制作这个仅供个人使用的中文译配版本。</span>
+        </label>
+        <button id="start-job" class="start-button" type="button">
+          <span>开始制作中文版本</span><b aria-hidden="true">→</b>
+        </button>
+        <div id="start-message" class="form-message" role="alert"></div>
+      </section>
+
+      <section id="progress-section" class="workspace hidden" aria-labelledby="progress-title">
+        <div class="section-head">
+          <span class="step-number">04</span>
+          <div>
+            <p class="section-kicker">制作进度</p>
+            <h2 id="progress-title">正在处理</h2>
+          </div>
+        </div>
+        <article class="progress-card">
+          <div class="progress-topline">
+            <div><span id="job-status-dot"></span><strong id="job-message">准备中</strong></div>
+            <b id="job-percent">0%</b>
+          </div>
+          <ol id="job-stage-tracker" class="stage-tracker" aria-label="制作阶段"></ol>
+          <div class="overall-caption"><span>总体进度</span><span id="job-completed-count">0/8 个阶段</span></div>
+          <div id="overall-progress" class="progress-track" role="progressbar" aria-label="总体进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progress-bar"></i></div>
+          <section class="stage-detail" aria-labelledby="job-stage-name">
+            <div class="stage-detail-head">
+              <div><span>当前阶段</span><strong id="job-stage-name">准备任务</strong></div>
+              <b id="job-stage-count">等待开始</b>
+            </div>
+            <div id="stage-progress" class="stage-progress-track" role="progressbar" aria-label="当前阶段进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="job-stage-bar"></i></div>
+            <p id="job-stage-detail">正在准备任务信息。</p>
+            <div class="progress-metrics">
+              <div><span>已完成</span><strong id="job-detail-current">—</strong></div>
+              <div><span>处理速度</span><strong id="job-rate">正在采样</strong></div>
+              <div><span>预计剩余</span><strong id="job-eta">暂不估算</strong></div>
+              <div><span>最近活动</span><strong id="job-last-activity">刚刚</strong></div>
+            </div>
+            <p id="job-stall-warning" class="stall-warning hidden" role="status"></p>
+          </section>
+          <div class="event-head"><span>活动记录</span><small>最新在前</small></div>
+          <ol id="job-events" class="event-list" aria-live="polite"></ol>
+          <div id="job-result" class="job-result hidden">
+            <div>
+              <span>中文版本已完成</span>
+              <h3 id="result-title"></h3>
+            </div>
+            <audio id="result-audio" controls preload="metadata"></audio>
+            <div class="download-row">
+              <a id="download-mp3" class="download-primary" download>下载 MP3</a>
+              <a id="download-wav" download>下载 WAV</a>
+              <a id="download-disclosure" download>AI 披露</a>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <section class="workspace history-section" aria-labelledby="history-title">
+        <div class="section-head compact">
+          <span class="step-number">05</span>
+          <div>
+            <p class="section-kicker">本机记录</p>
+            <h2 id="history-title">最近作品</h2>
+          </div>
+          <button id="refresh-history" class="text-button" type="button">刷新</button>
+        </div>
+        <div id="history-list" class="history-list"><p class="empty-state">还没有作品。</p></div>
+      </section>
+    </main>
+
+    <footer>
+      <p>回声译制台 <span>·</span> 个人本机工具 <span>·</span> 中文人声由 AI 合成</p>
+    </footer>
+    <script src="/app.js" defer></script>
+  </body>
+</html>

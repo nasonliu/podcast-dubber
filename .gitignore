@@ -1,0 +1,27 @@
+.DS_Store
+.env
+.env.*
+!.env.example
+.secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+*.sqlite
+*.sqlite3
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Local preferences may contain private service endpoints. API keys live in
+# Keychain, but the settings file must never be committed either.
+.podcast-dubber-settings.json
+
+# Reproducible runtime artifacts and downloaded media.
+work/*
+!work/.gitkeep
+outputs/*
+!outputs/.gitkeep

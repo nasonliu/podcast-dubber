@@ -1,0 +1,32 @@
+{
+  "segments": [
+    {
+      "id": "seg-0001",
+      "speaker": "launch-announcer",
+      "start": 0.0,
+      "end": 7.0,
+      "text": "The rocket is on its own. Four brave explorers are ready to ride the most powerful rocket we have ever launched."
+    },
+    {
+      "id": "seg-0002",
+      "speaker": "launch-announcer",
+      "start": 7.0,
+      "end": 13.0,
+      "text": "Sound suppression water is flowing. And here we go. Ten, nine, eight, seven."
+    },
+    {
+      "id": "seg-0003",
+      "speaker": "launch-announcer",
+      "start": 13.0,
+      "end": 18.0,
+      "text": "RS-25 engines lit. Four, three, two, one. Booster ignition."
+    },
+    {
+      "id": "seg-0004",
+      "speaker": "launch-announcer",
+      "start": 18.0,
+      "end": 26.1,
+      "text": "And liftoff. The crew of Artemis II now bound for the Moon. Humanity's next great voyage begins."
+    }
+  ]
+}
