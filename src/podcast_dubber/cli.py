@@ -118,6 +118,12 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("app", help="open the local interface in a desktop window")
 
+    command = sub.add_parser("mcp", help="start the MCP server for external agents")
+    command.add_argument("--host", default="127.0.0.1")
+    command.add_argument("--port", type=int, default=8767)
+    command.add_argument("--path", default="/mcp")
+    command.add_argument("--stdio", action="store_true")
+
     return parser
 
 
@@ -195,6 +201,21 @@ def main(argv: list[str] | None = None) -> int:
             from .desktop import main as desktop_main
 
             return desktop_main(args.root)
+        elif args.command == "mcp":
+            from .mcp_server import main as mcp_main
+
+            mcp_args = [
+                "--host",
+                args.host,
+                "--port",
+                str(args.port),
+                "--path",
+                args.path,
+                *(["--stdio"] if args.stdio else []),
+            ]
+            if args.root != Path.cwd():
+                mcp_args = ["--root", str(args.root)] + mcp_args
+            return mcp_main(mcp_args)
         else:
             parser.error(f"unknown command: {args.command}")
         return 0
