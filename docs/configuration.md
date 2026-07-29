@@ -37,7 +37,7 @@ API Key 与 Workspace Host 必须属于相匹配的地域、账户和工作空�
 - CLI `transcribe` 默认：`fun-asr` 且开启说话人分离。
 - 流水线函数在未显式传模型时仍保留 `qwen3-asr-flash-filetrans` 兼容默认；普通用户应以网页和 CLI 行为为准。
 
-Fun-ASR 的说话人标签是聚类结果，不是真实姓名或身份。重叠说话、片头拼接、电话音质、长静音和复杂立体声节目都可能影响角色数量。
+Fun-ASR 的说话人标签只是当前录音内的聚类结果，下一期可能交换编号。网页默认开启“跨期声纹匹配”，使用本机 sherpa-onnx CAM++ 把临时标签映射为节目级 `person-###`。只有相似度至少 0.60、与次优候选至少相差 0.05、并满足一对一互选时才复用人物；否则建立新人物，避免猜错声线。首次使用会下载约 27 MB 模型到 `work/models/`。
 
 ### 千问 TTS
 
@@ -116,7 +116,7 @@ podcast-dubber translate <job_id> --provider qwen --model qwen-plus
 ## 密钥保存
 
 - 网页输入的密钥先进入当前服务进程内存。
-- 只有勾选“保存到 macOS 钥匙串”后才持久化。
+- 只有勾选“保存到系统安全存储”后才持久化（macOS 钥匙串 / Windows DPAPI）。
 - 网页不会回显完整密钥。
 - `work/.podcast-dubber-settings.json` 保存普通偏好和可能具有私密性的 Host，不保存 API Key，并被 Git 忽略。
 - CLI 环境变量只在当前 shell 或你的 shell 配置中存在；不要写入仓库。

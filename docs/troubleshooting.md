@@ -25,11 +25,11 @@ lsof -nP -iTCP:8765 -sTCP:LISTEN
 podcast-dubber serve --port 9000
 ```
 
-## 非 macOS 系统启动网页失败
+## Windows 网页或桌面应用启动失败
 
-**原因**：当前网页设置中心直接使用 macOS 钥匙串实现。
+**可能原因**：FFmpeg 未加入 `PATH`、Edge WebView2 运行时缺失，或安全存储不可用。
 
-**处理**：在 macOS 使用网页；其他系统先用环境变量和分阶段 CLI。不要通过修改代码绕过密钥保护后直接暴露网页。
+**处理**：先按安装文档确认 FFmpeg 与 WebView2；也可以用环境变量和分阶段 CLI。不要通过修改代码绕过密钥保护后直接暴露网页。
 
 ## 阿里连接 401 或模型不可用
 

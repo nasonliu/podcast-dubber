@@ -16,8 +16,9 @@ Podcast Dubber is a local-first English-to-Mandarin podcast dubbing workflow. Gi
 - Browse English-language Apple Podcasts charts and search via Podcast Index.
 - Build a timestamped, speaker-aware English timeline with Alibaba Fun-ASR.
 - Translate with DeepSeek or Qwen using duration-aware segment contracts.
-- Assign a distinct Qwen system voice to each detected speaker and keep it stable throughout an episode.
-- Analyze perceived pitch, energy, pace, and pauses without cloning or identifying a real person.
+- Use local CAM++ voiceprints to map episode-local diarization labels to stable per-show people, even when ASR labels swap.
+- Assign each stable person a distinct Qwen voice; authorized users may optionally select Qwen or local voice cloning.
+- Analyze pitch, energy, pace, and pauses; identity matching distinguishes voices within a show without inferring names, gender, or age.
 - Keep Mandarin delivery at a consistent speech rate instead of stretching every sentence into its English window.
 - Normalize Mandarin dialogue with two-pass EBU R128 analysis and true-peak control.
 - Preserve the full original program and duck it with a configurable fade envelope under Mandarin dialogue.
@@ -54,7 +55,7 @@ Separated stems are analysis references. The final mix uses the complete origina
 
 The current release is **0.1.0 Alpha**. It is intended for personal, local, human-reviewed production—not unattended publishing. Podcast recording styles vary widely, so diarization, translation, voice matching, and the final mix still require listening review.
 
-The web settings center currently depends on macOS Keychain and is therefore recommended on macOS. The staged CLI can run on other systems with Python, FFmpeg, and provider credentials, but those platforms are not yet continuously supported.
+The local service binds to `127.0.0.1`. Provider keys stay in memory unless the user explicitly saves them to macOS Keychain or Windows DPAPI. Cross-episode speaker embeddings stay in `work/speaker-identities.json` and are never returned by the web API. The first identity-enabled job downloads an approximately 27 MB CAM++ model from the official sherpa-onnx release.
 
 ## Requirements
 
@@ -62,6 +63,7 @@ The web settings center currently depends on macOS Keychain and is therefore rec
 | --- | --- | --- |
 | Python 3.9+ | Application and pipeline | Yes |
 | FFmpeg / FFprobe | Normalization, loudness, mixing, encoding | Yes |
+| sherpa-onnx / CAM++ | Local cross-episode speaker identity matching | Installed with the project |
 | macOS | Web settings and Keychain integration | Recommended for the web UI |
 | Alibaba Cloud Model Studio / DashScope | Fun-ASR, Qwen TTS, optionally translation | Yes |
 | DeepSeek API | Default translation provider | When DeepSeek is selected |
@@ -105,7 +107,7 @@ Open <http://127.0.0.1:8765>, then open **Settings**:
 4. Test the connections and save the settings.
 5. Paste an RSS feed or choose a show from podcast discovery, select an episode, and start the job.
 
-Keys are never written to job JSON. They remain in process memory by default and are saved to macOS Keychain only when explicitly requested. Never put real credentials in `.env.example`, issues, logs, or screenshots.
+Keys are never written to job JSON. They remain in process memory by default and are saved to the platform secure store (macOS Keychain or Windows DPAPI) only when explicitly requested. Never put real credentials in `.env.example`, issues, logs, or screenshots.
 
 ### 3. Environment variables for the CLI
 

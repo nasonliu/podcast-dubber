@@ -434,6 +434,7 @@ function collectJobConfig() {
     translation_provider: $("translation-provider").value,
     translation_model: $("translation-model").value,
     speaker_diarization_enabled: $("speaker-diarization-enabled").checked,
+    speaker_identity_enabled: $("speaker-identity-enabled").checked,
     expected_speakers: Number($("expected-speakers").value),
     voice_primary: $("voice-primary").value,
     voice_secondary: $("voice-secondary").value,
@@ -942,8 +943,9 @@ function updateSettingsSummary() {
   const diarization = $("speaker-diarization-enabled").checked
     ? ($("expected-speakers").value === "0" ? "自动分角色" : `按 ${$("expected-speakers").value} 人分角色`)
     : "单一角色";
+  const identity = $("speaker-identity-enabled").checked ? "跨期声纹" : "仅本期角色";
   const clone = cloneModeLabel();
-  $("summary-voice").textContent = `${selectedLabel("voice-primary")} · ${diarization} · ${Number($("tts-speech-rate").value).toFixed(2)}×${clone ? ` · ${clone}` : ""}`;
+  $("summary-voice").textContent = `${selectedLabel("voice-primary")} · ${diarization} · ${identity} · ${Number($("tts-speech-rate").value).toFixed(2)}×${clone ? ` · ${clone}` : ""}`;
   const loudness = $("voice-loudness-enabled").checked ? `${$("voice-target-lufs").value} LUFS` : "响度关闭";
   $("summary-mix").textContent = `人声 ${Math.round(Number($("voice-volume").value) * 100)}% · ${loudness} · 原声避让 ${Math.round(Number($("original-ducking-level").value) * 100)}%`;
 }
@@ -955,6 +957,7 @@ function collectPreferences() {
     translation_provider: $("translation-provider").value,
     translation_model: $("translation-model").value,
     speaker_diarization_enabled: $("speaker-diarization-enabled").checked,
+    speaker_identity_enabled: $("speaker-identity-enabled").checked,
     expected_speakers: Number($("expected-speakers").value),
     voice_primary: $("voice-primary").value,
     voice_secondary: $("voice-secondary").value,
@@ -1003,6 +1006,7 @@ function applySettings(settings) {
   $("translation-provider").value = settings.translation_provider || "deepseek";
   updateModels(settings.translation_model || "");
   $("speaker-diarization-enabled").checked = settings.speaker_diarization_enabled !== false;
+  $("speaker-identity-enabled").checked = settings.speaker_identity_enabled !== false;
   const expectedSpeakers = String(settings.expected_speakers ?? 0);
   if ([...$("expected-speakers").options].some((option) => option.value === expectedSpeakers)) {
     $("expected-speakers").value = expectedSpeakers;
@@ -1033,6 +1037,7 @@ function applySettings(settings) {
 function updateDiarizationControls() {
   const enabled = $("speaker-diarization-enabled").checked;
   $("expected-speakers").disabled = !enabled;
+  $("speaker-identity-enabled").disabled = !enabled;
   updateSettingsSummary();
 }
 
@@ -1154,14 +1159,18 @@ function renderVoices(data) {
       row.className = "voices-row";
       const name = document.createElement("span");
       name.className = "speaker";
-      name.textContent = speaker;
+      name.textContent = info.identity_label || speaker;
       const kind = document.createElement("span");
       const kindKey = info.kind || "system";
       kind.className = `kind ${kindKey}`;
       kind.textContent = kindLabels[kindKey] || kindKey;
       const label = document.createElement("span");
       label.className = "voice-label";
-      label.textContent = info.label || info.voice || "—";
+      const confidence = Number(info.match_score);
+      const confidenceText = Number.isFinite(confidence) && confidence > 0
+        ? ` · 匹配 ${Math.round(confidence * 100)}%`
+        : "";
+      label.textContent = `${info.label || info.voice || "—"}${confidenceText}`;
       row.append(name, kind, label);
       box.append(row);
     });
@@ -1211,6 +1220,7 @@ async function init() {
   $("voice-primary").addEventListener("change", updateSettingsSummary);
   $("voice-secondary").addEventListener("change", updateSettingsSummary);
   $("speaker-diarization-enabled").addEventListener("change", updateDiarizationControls);
+  $("speaker-identity-enabled").addEventListener("change", updateSettingsSummary);
   $("expected-speakers").addEventListener("change", updateSettingsSummary);
   $("separation").addEventListener("change", updateSettingsSummary);
   $("voice-clone-mode").addEventListener("change", updateCloneUI);

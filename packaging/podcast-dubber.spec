@@ -9,8 +9,12 @@ SPEC_DIR = os.path.abspath(SPECPATH)
 REPO_ROOT = os.path.dirname(SPEC_DIR)
 
 datas, binaries, hiddenimports = collect_all("webview")
+sherpa_datas, sherpa_binaries, sherpa_hiddenimports = collect_all("sherpa_onnx")
+datas += sherpa_datas
+binaries += sherpa_binaries
+hiddenimports += sherpa_hiddenimports
 datas += [(os.path.join(REPO_ROOT, "src", "podcast_dubber", "web"), "podcast_dubber/web")]
-hiddenimports += ["proxy_tools"]
+hiddenimports += ["numpy", "proxy_tools"]
 
 a = Analysis(
     [os.path.join(SPEC_DIR, "app_entry.py")],

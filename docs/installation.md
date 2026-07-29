@@ -6,8 +6,8 @@
 
 - Python：3.9 或更高版本。
 - 音频工具：必须有 `ffmpeg` 和 `ffprobe`。
-- 网页界面：推荐 macOS；当前设置中心直接集成 macOS 钥匙串。
-- CLI：可在其他系统运行，但需要自行提供 FFmpeg 和 API 凭据，项目尚未对这些系统持续验证。
+- 网页界面：支持 macOS 与 Windows；持久化密钥分别使用 macOS 钥匙串和 Windows DPAPI。
+- CLI：可在其他系统运行，但需要自行提供 FFmpeg 和 API 凭据。
 - Demucs：可选，只影响分析参考轨质量，不是生成最终混音的必需组件。
 
 ## macOS 安装

@@ -50,6 +50,8 @@ from .pipeline import (
 from .rss import fetch_feed
 from .settings import SettingsStore
 from .voices import (
+    SpeakerEmbeddingEngine,
+    SpeakerIdentityStore,
     SpeakerVoiceStore,
     build_speaker_reference,
     feed_key_for,
@@ -252,6 +254,8 @@ class JobRegistry:
         self.root = root.resolve()
         self.settings = settings or SettingsStore(self.root)
         self.server_voices = SpeakerVoiceStore(self.root)
+        self.server_identities = SpeakerIdentityStore(self.root)
+        self.speaker_embedder = SpeakerEmbeddingEngine(self.root)
         self._jobs: dict[str, dict[str, Any]] = {}
         self._lock = threading.RLock()
         self._pipeline_lock = threading.Lock()
@@ -473,6 +477,9 @@ class JobRegistry:
             "translation_model": translation_model,
             "speaker_diarization_enabled": _boolean(
                 config.get("speaker_diarization_enabled", True), "说话人分离开关"
+            ),
+            "speaker_identity_enabled": _boolean(
+                config.get("speaker_identity_enabled", True), "跨期声纹匹配开关"
             ),
             "expected_speakers": _speaker_count(config.get("expected_speakers", 0)),
             "voice_ids": voice_ids,
@@ -742,7 +749,7 @@ class JobRegistry:
         config: dict[str, Any],
         fallback_voices: list[str],
     ) -> tuple[dict[str, str] | None, dict[str, dict[str, Any]]]:
-        """One stable voice per speaker per feed; clone new speakers when enabled."""
+        """Resolve temporary ASR labels to stable people, then assign voices."""
         manifest = load_manifest(paths)
         recommendation = manifest.get("voice_recommendation", {})
         if not isinstance(recommendation, dict):
@@ -759,49 +766,112 @@ class JobRegistry:
         clone_mode = str(config.get("voice_clone_mode", "off"))
         configured_voices = list(config.get("voice_ids") or [])
         store = self.server_voices
+        try:
+            if bool(config.get("speaker_identity_enabled", True)):
+                model_path = getattr(self.speaker_embedder, "model_path", None)
+                if isinstance(model_path, Path) and not model_path.is_file():
+                    self._log(job_id, "首次准备本机声纹模型（约 27 MB，仅下载一次）", 74)
+                embeddings: dict[str, list[float]] = {}
+                for speaker in speaker_order:
+                    self._log(job_id, f"正在提取 {speaker} 的本机声纹", 74)
+                    embeddings[speaker] = self.speaker_embedder.embed(
+                        build_speaker_reference(paths, speaker)
+                    )
+                identities = self.server_identities.resolve_episode(
+                    feed_key,
+                    feed_title,
+                    paths.job_id,
+                    embeddings,
+                )
+            else:
+                identities = self.server_identities.create_unmatched_episode(
+                    feed_key,
+                    feed_title,
+                    paths.job_id,
+                    speaker_order,
+                    reason="disabled",
+                )
+        except WorkflowError as exc:
+            self._log(job_id, f"跨期声纹不可用，本期使用新人物：{exc}", 74)
+            identities = self.server_identities.create_unmatched_episode(
+                feed_key,
+                feed_title,
+                paths.job_id,
+                speaker_order,
+                reason=str(exc),
+            )
         speaker_voices: dict[str, str] = {}
         clone_voices: dict[str, dict[str, Any]] = {}
+        existing_entries: dict[str, dict[str, Any] | None] = {}
+        reserved_system_voices: set[str] = set()
+        for speaker in speaker_order:
+            identity_id = str(identities[speaker]["identity_id"])
+            existing = store.speaker_entry(feed_key, identity_id)
+            existing_entries[speaker] = existing
+            if existing and existing.get("kind") == "system" and existing.get("voice"):
+                reserved_system_voices.add(str(existing["voice"]))
         for index, speaker in enumerate(speaker_order):
-            entry = store.speaker_entry(feed_key, speaker)
+            identity_match = identities[speaker]
+            identity_id = str(identity_match["identity_id"])
+            identity_label = str(identity_match["label"])
+            match_status = str(identity_match["status"])
+            match_score = identity_match.get("score")
+            if match_status == "matched":
+                self._log(
+                    job_id,
+                    f"{speaker} 已识别为 {identity_label} · 相似度 {float(match_score):.2f}",
+                    74,
+                )
+            elif match_status == "new":
+                self._log(job_id, f"{speaker} 建立为新身份 {identity_label}", 74)
+            entry = existing_entries[speaker]
             if entry is None:
                 configured = (
                     str(configured_voices[index]) if index < len(configured_voices) else "auto"
                 )
                 if clone_mode != "off" and configured == "auto":
-                    self._log(job_id, f"为 {speaker} 构建克隆参考音频", 74)
+                    self._log(job_id, f"为 {identity_label} 构建克隆参考音频", 74)
                     ref = build_speaker_reference(paths, speaker)
-                    central_ref = self.root / "work" / "voice-ref" / feed_key / f"{speaker}.wav"
+                    central_ref = self.root / "work" / "voice-ref" / feed_key / f"{identity_id}.wav"
                     central_ref.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(ref, central_ref)
                     if clone_mode == "qwen":
-                        self._log(job_id, f"为 {speaker} 创建千问克隆音色（约 0.01 元，90 天免费额度内不计费）", 74)
+                        self._log(job_id, f"为 {identity_label} 创建千问克隆音色（约 0.01 元，90 天免费额度内不计费）", 74)
+                        identity_number = int(identity_id.rsplit("-", 1)[-1]) - 1
                         voice_id = enroll_qwen_voice(
-                            central_ref, sanitize_voice_prefix(feed_title, index)
+                            central_ref, sanitize_voice_prefix(feed_title, identity_number)
                         )
                         entry = {
                             "kind": "qwen-clone",
                             "voice": voice_id,
                             "ref_audio": str(central_ref),
-                            "label": f"千问克隆音色（{speaker}）",
+                            "label": f"千问克隆音色（{identity_label}）",
                         }
                     else:
                         entry = {
                             "kind": "local-clone",
                             "voice": "",
                             "ref_audio": str(central_ref),
-                            "label": f"本机克隆音色（{speaker}）",
+                            "label": f"本机克隆音色（{identity_label}）",
                         }
                 else:
-                    chosen = (
-                        configured
-                        if configured != "auto"
-                        else fallback_voices[min(index, len(fallback_voices) - 1)]
-                    )
+                    if configured != "auto":
+                        chosen = configured
+                    else:
+                        ordered = fallback_voices[index:] + fallback_voices[:index]
+                        chosen = next(
+                            (voice for voice in ordered if voice not in reserved_system_voices),
+                            fallback_voices[min(index, len(fallback_voices) - 1)],
+                        )
+                    reserved_system_voices.add(chosen)
                     entry = {"kind": "system", "voice": chosen, "label": "系统声线"}
-                store.set_speaker_entry(feed_key, feed_title, speaker, entry)
+                entry["identity_label"] = identity_label
+                entry["match_status"] = match_status
+                entry["match_score"] = match_score
+                store.set_speaker_entry(feed_key, feed_title, identity_id, entry)
                 self._log(
                     job_id,
-                    f"{speaker} 声线已固定并保存：{entry.get('label') or entry['kind']}",
+                    f"{identity_label} 声线已固定并保存：{entry.get('label') or entry['kind']}",
                     74,
                 )
             if entry["kind"] == "system":
@@ -809,6 +879,34 @@ class JobRegistry:
             else:
                 clone_voices[speaker] = entry
         return speaker_voices or None, clone_voices
+
+    def voice_overview(self) -> dict[str, Any]:
+        """Merge public identity metadata into voice assignments without embeddings."""
+        voice_feeds = self.server_voices.feeds()
+        identity_feeds = self.server_identities.public_feeds()
+        result: dict[str, Any] = {}
+        for feed_key, raw_feed in voice_feeds.items():
+            if not isinstance(raw_feed, dict):
+                continue
+            feed = {
+                "feed_title": str(raw_feed.get("feed_title", "")),
+                "speakers": {},
+            }
+            identities = identity_feeds.get(feed_key, {}).get("identities", {})
+            for identity_id, raw_entry in raw_feed.get("speakers", {}).items():
+                if not isinstance(raw_entry, dict):
+                    continue
+                entry = dict(raw_entry)
+                entry.pop("ref_audio", None)
+                identity = identities.get(identity_id, {})
+                entry["identity_label"] = str(
+                    identity.get("label") or entry.get("identity_label") or identity_id
+                )
+                entry["sample_count"] = int(identity.get("sample_count", 0) or 0)
+                entry["match_score"] = identity.get("last_score", entry.get("match_score"))
+                feed["speakers"][identity_id] = entry
+            result[feed_key] = feed
+        return result
 
     def _continue_pipeline(
         self,
@@ -1301,7 +1399,7 @@ class PodcastDubberHandler(BaseHTTPRequestHandler):
             elif path == "/api/jobs":
                 self._json({"jobs": self.server.registry.list()})
             elif path == "/api/voices":
-                self._json({"feeds": self.server.registry.server_voices.feeds()})
+                self._json({"feeds": self.server.registry.voice_overview()})
             elif path.startswith("/api/jobs/"):
                 job_id = path.rsplit("/", 1)[-1]
                 self._json(self.server.registry.get(job_id))

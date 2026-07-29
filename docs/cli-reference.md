@@ -239,7 +239,7 @@ podcast-dubber status <job_id>
 podcast-dubber serve [--host 127.0.0.1] [--port 8765]
 ```
 
-默认只监听本机。网页当前集成 macOS 钥匙串，不建议暴露到局域网或公网。
+默认只监听本机。网页使用平台安全存储保存用户明确选择持久化的密钥，不建议暴露到局域网或公网。
 
 ## `app`
 

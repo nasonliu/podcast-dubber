@@ -487,14 +487,18 @@ class WebAppTests(unittest.TestCase):
                 {
                     "preferences": {
                         "speaker_diarization_enabled": True,
+                        "speaker_identity_enabled": True,
                         "expected_speakers": 3,
                     }
                 }
             )
             self.assertTrue(public["speaker_diarization_enabled"])
+            self.assertTrue(public["speaker_identity_enabled"])
             self.assertEqual(public["expected_speakers"], 3)
             with self.assertRaisesRegex(WorkflowError, "2 到 100"):
                 settings.save({"preferences": {"expected_speakers": 1}})
+            with self.assertRaisesRegex(WorkflowError, "跨期声纹"):
+                settings.save({"preferences": {"speaker_identity_enabled": "yes"}})
 
     def test_connection_result_does_not_echo_key(self):
         class FakeResponse:

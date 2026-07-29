@@ -303,7 +303,7 @@
             <div class="config-grid settings-grid">
               <fieldset class="panel credentials-panel">
                 <legend>模型与密钥</legend>
-                <p class="panel-note">密钥可仅在本次运行内存中使用，或保存到系统安全存储（Windows DPAPI）。</p>
+                <p class="panel-note">密钥可仅在本次运行内存中使用，或保存到系统安全存储（macOS 钥匙串 / Windows DPAPI）。</p>
                 <label>千问 API Key <span id="qwen-key-status" class="key-status">未设置</span>
                   <input id="qwen-key" type="password" autocomplete="new-password" placeholder="sk-ws-…">
                 </label>
@@ -341,10 +341,14 @@
 
               <fieldset class="panel voice-panel">
                 <legend>说话人听感</legend>
-                <p class="panel-note">先识别不同说话人，再按各自音高和节奏匹配系统声线；这是听感匹配，不判断真人身份。</p>
+                <p class="panel-note">Fun-ASR 负责单期分角色；本机声纹负责跨期识别同一个人，避免说话人编号变化后串声线。</p>
                 <label class="loudness-toggle">
                   <input id="speaker-diarization-enabled" type="checkbox" checked>
                   <span><strong>自动区分不同说话人</strong><small>使用阿里 Fun-ASR；同一角色全片保持同一声线</small></span>
+                </label>
+                <label class="loudness-toggle">
+                  <input id="speaker-identity-enabled" type="checkbox" checked>
+                  <span><strong>跨期声纹匹配</strong><small>CAM++ 在本机识别同一人物；首次使用下载约 27 MB 模型，声纹向量不会发到网页或云端</small></span>
                 </label>
                 <label>预计说话人数
                   <select id="expected-speakers">

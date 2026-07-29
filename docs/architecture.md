@@ -23,7 +23,7 @@ Podcast Dubber 是单机、文件驱动、可恢复的制作流水线。核心�
 | `rss.py` | RSS / Atom 获取、解析和单集标准化 |
 | `discovery.py` | Apple Podcasts 热门榜和 Podcast Index 搜索 |
 | `catalog.py` | 已保存 RSS、MP3 命名、元数据和节目分类归档 |
-| `settings.py` | 普通偏好、会话密钥和 macOS 钥匙串 |
+| `settings.py` | 普通偏好、会话密钥和平台安全存储 |
 | `web/` | 无框架 HTML、CSS 和 JavaScript 界面 |
 
 ## 流水线阶段
@@ -176,10 +176,16 @@ JSON 使用临时文件加原子替换写入，避免进程中断留下半个清
 
 网页使用线程化 HTTP 服务响应页面和 API，但流水线通过本机锁串行执行，避免多个重型 FFmpeg / 模型任务同时争用资源。任务状态每两秒由前端轮询；阶段回调报告段数、速率、ETA、心跳和事件。
 
+## 跨期人物身份层
+
+Fun-ASR 的 `speaker_id` 只在单个录音内有效。配音前，`SpeakerEmbeddingEngine` 从无明显串话的长片段构建参考音频，并用本机 CAM++ 生成归一化嵌入。`SpeakerIdentityStore` 在每个 RSS 节目范围内做保守的一对一匹配，将临时 `speaker-N` 映射到稳定的 `person-###`，之后声线与克隆音色都绑定稳定人物。低置信度、候选过近、模型不可用或参考音频不足时建立本期新人物，不回退到跨期复用 ASR 编号。
+
+原始 transcript 和时间戳不会被改写。私有嵌入保存在 `work/speaker-identities.json`；`/api/voices` 只返回人物标签、样本数、匹配分数和声线，不返回向量或逐期映射。
+
 ## 非目标
 
 - 不提供账户、多租户、远程公开服务或队列集群；
 - 不自动上传本地音频到对象存储；
-- 不克隆真人声纹；
+- 不在未确认授权时克隆真人声音；
 - 不保证自动识别真实姓名、性别、年龄或身份；
 - 不保证无需试听即可发布。

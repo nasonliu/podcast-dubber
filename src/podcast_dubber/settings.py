@@ -18,6 +18,7 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "translation_provider": "deepseek",
     "translation_model": "deepseek-v4-flash",
     "speaker_diarization_enabled": True,
+    "speaker_identity_enabled": True,
     "expected_speakers": 0,
     "voice_primary": "auto",
     "voice_secondary": "auto",
@@ -61,6 +62,8 @@ def _validated_preferences(value: dict[str, Any]) -> dict[str, Any]:
         raise WorkflowError("保持中文原速开关必须是布尔值")
     if not isinstance(result["speaker_diarization_enabled"], bool):
         raise WorkflowError("说话人分离开关必须是布尔值")
+    if not isinstance(result["speaker_identity_enabled"], bool):
+        raise WorkflowError("跨期声纹匹配开关必须是布尔值")
     if result["voice_clone_mode"] not in {"off", "qwen", "local"}:
         raise WorkflowError("无效的声音克隆模式")
     if not isinstance(result["voice_clone_authorized"], bool):
