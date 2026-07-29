@@ -215,20 +215,21 @@ def _script_prompt(fmt: str) -> str:
     )
     return (
         "你是资深中文播客主编剧。" + shape +
-        "按用户给的主题和资料写一期完整播客稿。要求："
+        "按用户给的主题、资料和本章大纲，撰写一整期播客中【一章】的台词。要求："
         "1) 活人感：口语短句、自然语气词、允许停顿和即兴感；不要书面腔、不要新闻播报腔、不要列表腔。"
         "2) 对谈要有真实的互动：接话、追问、打断、赞同或反驳，偶尔用（笑）（停顿）等简短标注。"
         "3) 事实以给定资料为准，不要编造具体数字、人名和引语；拿不准的内容不要讲死。"
-        "4) 第一段就是开场白（不要寒暄冗长），最后一段是自然的结束语。"
-        "5) 把 1-2 个最有吸引力的片段标 highlight=true（用于片头亮点）。"
+        "4) 只写本章台词：直接进入内容，不要复述章节标题；只有第一章可以有简短自然的开场，"
+        "只有最后一章需要有收束感的结尾；其他章节开头要与上一章结尾自然衔接（用户会给上一章末尾）。"
+        "5) 本章如果有特别适合做片头亮点的金句片段，标 highlight=true（最多 1 个）。"
         "6) 每段 1-3 句话（30-90 字），情绪有起伏；emotion/tone/voice_affect 用简短中文写给配音的表演指令。"
-        "必须只返回一个 JSON 对象：{\"title\": 节目标题, \"segments\": [{\"speaker\": 角色id, "
+        "必须只返回一个 JSON 对象：{\"segments\": [{\"speaker\": 角色id, "
         "\"text\": 中文台词, \"emotion\": \"\", \"tone\": \"\", \"voice_affect\": \"\", \"highlight\": false}]}。"
-        "不得输出 JSON 以外的任何内容。"
+        "不得输出 JSON 以外的任何内容，字数必须达到用户给定的本章字数要求。"
     )
 
 
-def validate_script(data: Any, fmt: str, target_chars: int) -> dict[str, Any]:
+def validate_script(data: Any, fmt: str, target_chars: int, *, min_segments: int = 4) -> dict[str, Any]:
     """Normalize and validate the LLM script; raises WorkflowError on hard failures."""
     if not isinstance(data, dict):
         raise WorkflowError("稿件不是 JSON 对象")
@@ -260,7 +261,7 @@ def validate_script(data: Any, fmt: str, target_chars: int) -> dict[str, Any]:
                 "highlight": item.get("highlight") is True,
             }
         )
-    if len(segments) < 4:
+    if len(segments) < min_segments:
         raise WorkflowError("稿件段落太少，无法成片")
     if not 0.35 * target_chars <= total_chars <= 2.5 * target_chars:
         raise WorkflowError(f"稿件长度（{total_chars} 字）与目标时长（约 {target_chars} 字）差距过大")
@@ -335,39 +336,106 @@ def script(
     if (paths.work / "script.json").is_file():
         return read_json(paths.work / "script.json")
     target_chars = int(target_minutes * CHARS_PER_MINUTE)
-    user_payload = {
-        "topic": topic,
-        "target_minutes": target_minutes,
-        "target_chars": target_chars,
-        "style_requirements": style_prompt or "自然亲切，像朋友聊天",
-        "research": str(research_result.get("summary", ""))[:10000],
-    }
-    user = json.dumps(user_payload, ensure_ascii=False)
+    chapter_count = max(2, int(round(target_minutes)))
     provider_name = "千问" if provider == "qwen" else "DeepSeek"
+
+    _emit_progress(progress_callback, "script", 0, chapter_count + 1, f"{provider_name} 正在策划节目大纲")
+    outline_system = (
+        "你是中文播客主编。为节目设计大纲。必须只返回一个 JSON 对象："
+        "{\"title\": 吸引人的节目标题, \"chapters\": [{\"title\": 章节名, \"goal\": 这一章要讲的重点（一句话）}]}。"
+        f"章节数量必须正好是 {chapter_count} 个，第一章用来开场破冰，最后一章是总结收尾。"
+    )
+    outline_user = json.dumps(
+        {
+            "topic": topic,
+            "format": "单人讲座" if fmt == "solo" else "双人对谈",
+            "chapters_required": chapter_count,
+            "research": str(research_result.get("summary", ""))[:8000],
+        },
+        ensure_ascii=False,
+    )
+    outline: dict[str, Any] | None = None
     last_error: Exception | None = None
-    for attempt in (1, 2):
+    for _ in (1, 2):
+        try:
+            content = _chat_json(provider, model, outline_system, outline_user, temperature=0.5)
+            data = json.loads(content)
+            chapters = [
+                {"title": str(c.get("title", "")).strip()[:40], "goal": str(c.get("goal", "")).strip()[:120]}
+                for c in data.get("chapters", [])
+                if isinstance(c, dict) and str(c.get("title", "")).strip()
+            ]
+            if len(chapters) < 2:
+                raise WorkflowError("大纲章节太少")
+            outline = {"title": str(data.get("title", "")).strip() or "未命名节目", "chapters": chapters}
+            break
+        except (WorkflowError, json.JSONDecodeError, KeyError) as exc:
+            last_error = exc
+    if outline is None:
+        raise WorkflowError(f"大纲生成失败：{last_error}")
+
+    segments: list[dict[str, Any]] = []
+    chapter_chars = max(200, target_chars // len(outline["chapters"]))
+    for index, chapter in enumerate(outline["chapters"], start=1):
         _emit_progress(
             progress_callback,
             "script",
-            attempt - 1,
-            2,
-            f"{provider_name} 正在撰写播客稿" + ("（重试）" if attempt > 1 else ""),
+            index,
+            chapter_count + 1,
+            f"{provider_name} 正在撰写第 {index}/{len(outline['chapters'])} 章：{chapter['title']}",
         )
-        try:
-            content = _chat_json(provider, model, _script_prompt(fmt), user)
-            result = validate_script(json.loads(content), fmt, target_chars)
-            break
-        except (WorkflowError, json.JSONDecodeError) as exc:
-            last_error = exc
-    else:
-        raise WorkflowError(f"稿件生成失败：{last_error}")
+        chapter_user = json.dumps(
+            {
+                "topic": topic,
+                "episode_title": outline["title"],
+                "chapter_index": index,
+                "chapter_count": len(outline["chapters"]),
+                "chapter_title": chapter["title"],
+                "chapter_goal": chapter["goal"],
+                "chapter_chars": chapter_chars,
+                "length_requirement": f"本章台词总字数必须接近 {chapter_chars} 字（不少于其 90%），这是硬性要求。",
+                "style_requirements": style_prompt or "自然亲切，像朋友聊天",
+                "research": str(research_result.get("summary", ""))[:6000],
+                "previous_tail": segments[-1]["text"][:60] if segments else "",
+            },
+            ensure_ascii=False,
+        )
+        chapter_result = None
+        for _ in (1, 2):
+            try:
+                content = _chat_json(provider, model, _script_prompt(fmt), chapter_user)
+                data = json.loads(content)
+                chapter_result = validate_script(
+                    {"title": outline["title"], "segments": data.get("segments")},
+                    fmt,
+                    chapter_chars,
+                    min_segments=2,
+                )
+                break
+            except (WorkflowError, json.JSONDecodeError) as exc:
+                last_error = exc
+                chapter_user += "\n\n上一次输出不合格，请严格按字数与格式要求重新输出完整 JSON。"
+        if chapter_result is None:
+            raise WorkflowError(f"第 {index} 章稿件生成失败：{last_error}")
+        segments.extend(chapter_result["segments"])
+
+    total_chars = sum(len(seg["text"]) for seg in segments)
+    for position, seg in enumerate(segments, start=1):
+        seg["id"] = f"seg-{position:04d}"
+    highlight_budget = 2
+    for seg in segments:
+        if seg.get("highlight") and highlight_budget > 0:
+            highlight_budget -= 1
+        elif seg.get("highlight"):
+            seg["highlight"] = False
+    result = {"title": outline["title"], "segments": segments, "total_chars": total_chars}
     atomic_write_json(paths.work / "script.json", result)
     _mark_stage(paths, "script")
     _emit_progress(
         progress_callback,
         "script",
-        2,
-        2,
+        chapter_count + 1,
+        chapter_count + 1,
         f"稿件完成：《{result['title']}》· {len(result['segments'])} 段约 {result['total_chars']} 字",
     )
     return result
