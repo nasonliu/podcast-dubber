@@ -51,6 +51,14 @@ full original audio ──► smooth ducking ◄── natural alignment + loudn
 
 Separated stems are analysis references. The final mix uses the complete original program as its bed and lowers it smoothly while Mandarin dialogue is active.
 
+## Cross-episode speaker identity
+
+Fun-ASR labels such as `speaker-1` and `speaker-2` are valid only inside one episode. The local CAM++ layer maps them to stable `person-###` records within the same RSS show, so hosts and guests retain their Mandarin voices when ASR labels swap in later episodes.
+
+Reuse requires a minimum similarity, a clear margin over the runner-up, and mutual one-to-one matching. Ambiguous or insufficient reference audio creates a new person instead of guessing from `speaker-1`. The UI percentage is cosine similarity, not a real-world identity probability.
+
+The first run downloads an approximately 27 MB model. Reference clips and 192-dimensional embeddings remain under local `work/`. See the [cross-episode speaker identity guide](docs/speaker-identity.en.md) for matching behavior, privacy, reset, migration, and troubleshooting.
+
 ## Project status
 
 The current release is **0.1.0 Alpha**. It is intended for personal, local, human-reviewed production—not unattended publishing. Podcast recording styles vary widely, so diarization, translation, voice matching, and the final mix still require listening review.
@@ -157,13 +165,14 @@ outputs/播客资料库/<podcast title>/<episode title>.mp3
 
 ## Documentation
 
-Detailed documentation is currently maintained in Chinese:
+Most detailed documentation is currently maintained in Chinese; the speaker-identity guide is bilingual:
 
 | Document | Contents |
 | --- | --- |
 | [Documentation index](docs/README.md) | Task-based reading paths |
 | [Installation](docs/installation.md) | Dependencies, installation, startup |
 | [Configuration](docs/configuration.md) | Providers, models, voices, audio parameters |
+| [Speaker identity](docs/speaker-identity.en.md) | Matching behavior, privacy, reset, migration, troubleshooting |
 | [Web interface](docs/web-interface.md) | RSS, jobs, progress, recovery, speaker redo |
 | [CLI reference](docs/cli-reference.md) | Every command, option, and manual contract |
 | [Architecture](docs/architecture.md) | Modules, stages, data, and checkpoints |
@@ -184,8 +193,9 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before contributing. Report security iss
 ## Rights, voices, and AI disclosure
 
 - Podcast dubbing creates a derivative work. Process or publish material only when you own it or its license permits adaptation.
-- The default workflow uses system voices. It does not clone or impersonate an original host's biometric voice identity.
-- Pitch, pace, and energy are used only for perceptual voice matching; they are not factual determinations of gender, age, or identity.
+- The default workflow uses system voices. Local identity matching compares embeddings for continuity but does not clone or impersonate the original voice.
+- Voice cloning is a separate, disabled-by-default feature and runs only after the user confirms authorization for every speaker.
+- Pitch, pace, and energy are used only for perceptual voice matching; neither those features nor voiceprints determine a person's name, gender, or age.
 - Published outputs should retain source attribution, license information, and an AI-generated Mandarin voice disclosure.
 - Upstream models, RSS metadata, shows, and recordings remain subject to their own terms and copyrights.
 

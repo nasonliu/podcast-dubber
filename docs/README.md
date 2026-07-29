@@ -6,7 +6,8 @@
 
 1. [安装指南](installation.md)：安装 Python、FFmpeg 和 Podcast Dubber。
 2. [配置参考](configuration.md)：配置阿里云百炼、DeepSeek、声线和混音参数。
-3. [网页界面指南](web-interface.md)：从 RSS 选择节目并完成第一期中文译配。
+3. [跨期说话人声纹](speaker-identity.md)：理解人物匹配、隐私和失败时的安全降级。
+4. [网页界面指南](web-interface.md)：从 RSS 选择节目并完成第一期中文译配。
 
 ## 按任务查找
 
@@ -14,6 +15,7 @@
 | --- | --- |
 | 安装或升级本机环境 | [安装指南](installation.md) |
 | 配置 API Key、Workspace Host 或模型 | [配置参考](configuration.md) |
+| 保持主持人和嘉宾跨期声线一致 | [跨期说话人声纹](speaker-identity.md) |
 | 使用 RSS、热门榜、历史任务和角色重制 | [网页界面](web-interface.md) |
 | 分阶段运行或人工修订 JSON | [CLI 参考](cli-reference.md) |
 | 理解流水线、目录和断点恢复 | [架构](architecture.md) |

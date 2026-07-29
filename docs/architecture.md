@@ -182,6 +182,8 @@ Fun-ASR 的 `speaker_id` 只在单个录音内有效。配音前，`SpeakerEmbed
 
 原始 transcript 和时间戳不会被改写。私有嵌入保存在 `work/speaker-identities.json`；`/api/voices` 只返回人物标签、样本数、匹配分数和声线，不返回向量或逐期映射。
 
+面向用户的匹配解释、数据清单和重置方法见 [跨期说话人声纹指南](speaker-identity.md)。
+
 ## 非目标
 
 - 不提供账户、多租户、远程公开服务或队列集群；
