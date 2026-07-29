@@ -39,7 +39,8 @@ EMOTION_GUIDE = """情绪/表演标签写法（emotion、tone、voice_affect 三
 - emotion（情绪）：这段台词当下的情绪，如 兴奋、好奇、沉思、感慨、轻松、严肃、惊讶、担忧、幽默
 - tone（语气）：说话的态度/口吻，如 亲切、客观、调侃、追问、赞同、反驳、循循善诱、娓娓道来
 - voice_affect（音色状态）：声音的物理状态，如 自然、压低、放慢、清亮、沙哑一点、靠近麦克风
-示例：emotion="好奇"、tone="追问"、voice_affect="自然"。写稿时不需要全换花样，大部分段落保持"自然/亲切"更像真人。"""
+示例：emotion="好奇"、tone="追问"、voice_affect="自然"。写稿时不需要全换花样，大部分段落保持"自然/亲切"更像真人。
+生效范围：系统声线完整生效；本机克隆（IndexTTS2）会把 emotion+tone 转成情绪描述（emo_text）生效；云端克隆（qwen3-tts-vc）暂不支持标签，只跟随文本内容。"""
 
 
 def default_data_root() -> Path:
@@ -213,7 +214,8 @@ def create_mcp(root: Path):
         - voice: 声纹参数。""" + VOICE_SPEC_GUIDE + """
         - output_path: 输出 WAV 绝对路径
         - emotion / tone / voice_affect: 表演标签。""" + EMOTION_GUIDE + """
-        注意：emotion/tone/voice_affect 只对系统声线生效；克隆音色只跟随文本内容本身的情绪。
+        注意：系统声线完整支持三个标签；本机克隆会把 emotion+tone 转成情绪描述生效（voice_affect 不适用）；
+        云端克隆暂不支持标签，只跟随文本内容本身的情绪。
         """
         text = text.strip()
         if not text or len(text) > 1000:
@@ -227,7 +229,14 @@ def create_mcp(root: Path):
         if entry["kind"] == "qwen-clone":
             _synthesize_qwen_vc(text, entry["voice"], destination)
         elif entry["kind"] == "local-clone":
-            synthesize_local_clone(text, Path(entry["ref_audio"]), destination, server=LOCAL_TTS_SERVER)
+            emo_text = "，".join(part for part in (emotion, tone) if part and part != "自然")
+            synthesize_local_clone(
+                text,
+                Path(entry["ref_audio"]),
+                destination,
+                server=LOCAL_TTS_SERVER,
+                emo_text=emo_text,
+            )
         else:
             instruction = (
                 f"普通话播客口吻；音色状态：{voice_affect}; 语气：{tone}; 情绪：{emotion}; "

@@ -706,6 +706,7 @@ def synthesize_local_clone(
     *,
     server: str = LOCAL_TTS_SERVER,
     timeout: float = 300,
+    emo_text: str = "",
 ) -> None:
     """Ask the local IndexTTS2 server to synthesize one cloned segment."""
     payload = json.dumps(
@@ -713,6 +714,7 @@ def synthesize_local_clone(
             "text": text,
             "ref_audio": str(ref_audio),
             "out_path": str(destination),
+            "emo_text": emo_text,
         },
         ensure_ascii=False,
     ).encode("utf-8")

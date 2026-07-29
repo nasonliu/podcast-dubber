@@ -120,6 +120,7 @@ class Handler(BaseHTTPRequestHandler):
         text = str(body.get("text", "")).strip()
         ref_audio = Path(str(body.get("ref_audio", "")))
         out_path = Path(str(body.get("out_path", "")))
+        emo_text = str(body.get("emo_text", "")).strip()[:100]
         if not text:
             self._json({"error": "text is required"}, 400)
             return
@@ -131,11 +132,15 @@ class Handler(BaseHTTPRequestHandler):
         os.close(fd)
         tmp = Path(tmp_name)
         try:
+            kwargs: dict = {}
+            if emo_text:
+                kwargs = {"use_emo_text": True, "emo_text": emo_text}
             with _infer_lock:
                 load_model().infer(
                     spk_audio_prompt=str(ref_audio),
                     text=text,
                     output_path=str(tmp),
+                    **kwargs,
                 )
             _resample_48k(tmp, out_path)
             self._json({"ok": True})
