@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from .catalog import FeedStore, mp3_download_name, organize_existing_outputs
+from .creator import CreatorRegistry
 from .discovery import DiscoveryError, DiscoveryService
 from .core import (
     JobPaths,
@@ -1304,6 +1305,7 @@ class PodcastDubberServer(ThreadingHTTPServer):
         self.feeds = FeedStore(self.root)
         self.discovery = DiscoveryService()
         self.registry = JobRegistry(self.root, self.settings)
+        self.creator = CreatorRegistry(self.root, self.settings, self.registry._pipeline_lock)
 
 
 class PodcastDubberHandler(BaseHTTPRequestHandler):
@@ -1400,6 +1402,13 @@ class PodcastDubberHandler(BaseHTTPRequestHandler):
                 self._json({"jobs": self.server.registry.list()})
             elif path == "/api/voices":
                 self._json({"feeds": self.server.registry.voice_overview()})
+            elif path == "/api/create/voices":
+                self._json(self.server.creator.available_voices())
+            elif path == "/api/create/jobs":
+                self._json({"jobs": self.server.creator.list()})
+            elif path.startswith("/api/create/jobs/"):
+                job_id = path.rsplit("/", 1)[-1]
+                self._json(self.server.creator.get(job_id))
             elif path.startswith("/api/jobs/"):
                 job_id = path.rsplit("/", 1)[-1]
                 self._json(self.server.registry.get(job_id))
@@ -1459,6 +1468,11 @@ class PodcastDubberHandler(BaseHTTPRequestHandler):
             elif re.fullmatch(r"/api/jobs/[a-z0-9][a-z0-9_-]{0,63}/open-folder", parsed.path):
                 job_id = parsed.path.split("/")[3]
                 self._json(self.server.registry.open_output_folder(job_id))
+            elif parsed.path == "/api/create/jobs":
+                self._json(self.server.creator.start(payload), HTTPStatus.ACCEPTED)
+            elif re.fullmatch(r"/api/create/jobs/[a-z0-9][a-z0-9_-]{0,63}/open-folder", parsed.path):
+                job_id = parsed.path.split("/")[3]
+                self._json(self.server.creator.open_output_folder(job_id))
             else:
                 self._error(WorkflowError("接口不存在"), HTTPStatus.NOT_FOUND)
         except WorkflowError as exc:
@@ -1485,7 +1499,7 @@ class PodcastDubberHandler(BaseHTTPRequestHandler):
         _, job_id, filename = parts
         if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,63}", job_id):
             raise WorkflowError("无效的任务编号")
-        if filename not in {"dub.zh-CN.mp3", "dub.zh-CN.wav", "DISCLOSURE.txt"}:
+        if filename not in {"dub.zh-CN.mp3", "dub.zh-CN.wav", "DISCLOSURE.txt", "episode.mp3", "shownotes.md"}:
             raise WorkflowError("不允许访问该文件")
         file_path = (self.server.root / "outputs" / job_id / filename).resolve()
         output_root = (self.server.root / "outputs").resolve()

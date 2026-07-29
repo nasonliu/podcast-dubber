@@ -13,8 +13,14 @@ const state = {
   settings: null,
   voicesLoaded: false,
   knownJobs: [],
+  createJobs: [],
+  createVoices: { system: [], cloned: [], local_clone_ready: false },
+  createVoiceMap: {},
+  createFormat: "solo",
+  activeCreateJob: null,
   discovery: { mode: "top", items: [], loading: false },
   jobView: { id: null, trackerKey: "", eventCount: 0 },
+  createJobView: { id: null, trackerKey: "", eventCount: 0 },
 };
 const $ = (id) => document.getElementById(id);
 
@@ -22,6 +28,7 @@ const VIEWS = {
   discover: "view-discover",
   episodes: "view-episodes",
   studio: "view-studio",
+  create: "view-create",
   library: "view-library",
   settings: "view-settings",
 };
@@ -39,6 +46,20 @@ const JOB_STAGES = [
 ];
 
 const STATUS_LABELS = { completed: "已完成", failed: "失败", paused: "已暂停", queued: "排队中", running: "处理中" };
+
+const CREATE_STAGES = [
+  { id: "research", label: "搜集资料", start: 0, end: 20 },
+  { id: "script", label: "撰写稿件", start: 20, end: 50 },
+  { id: "notes", label: "生成简介", start: 50, end: 60 },
+  { id: "synthesize", label: "语音合成", start: 60, end: 90 },
+  { id: "produce", label: "制作成片", start: 90, end: 100 },
+];
+
+function stageForCreateJob(job) {
+  if (job.stage_progress?.stage) return CREATE_STAGES.find((item) => item.id === job.stage_progress.stage) || CREATE_STAGES[0];
+  if (job.status === "completed") return CREATE_STAGES[CREATE_STAGES.length - 1];
+  return [...CREATE_STAGES].reverse().find((item) => Number(job.progress || 0) >= item.start) || CREATE_STAGES[0];
+}
 
 function stageForJob(job) {
   if (job.stage_progress?.stage) return JOB_STAGES.find((item) => item.id === job.stage_progress.stage) || JOB_STAGES[0];
@@ -116,6 +137,10 @@ function showView(name) {
   if (name === "settings") loadVoices();
   if (name === "library") loadHistory();
   if (name === "studio") refreshQueue();
+  if (name === "create") {
+    loadCreateVoices();
+    refreshCreateQueue();
+  }
 }
 
 function goTo(name) {
@@ -696,9 +721,311 @@ async function pollTick() {
       if (["completed", "failed"].includes(job.status)) reachedTerminal = true;
     } catch (_) { /* 下一轮轮询会重试 */ }
   }
+  let createActiveWorking = false;
+  if (state.activeCreateJob) {
+    try {
+      const job = await api(`/api/create/jobs/${encodeURIComponent(state.activeCreateJob)}`);
+      renderCreateJob(job);
+      if (["queued", "running"].includes(job.status)) createActiveWorking = true;
+      if (["completed", "failed"].includes(job.status)) reachedTerminal = true;
+    } catch (_) { /* 下一轮轮询会重试 */ }
+  }
   await refreshQueue();
+  await refreshCreateQueue();
   if (reachedTerminal) loadHistory();
-  if (!activeWorking && workingJobs().length === 0) stopPolling();
+  if (!activeWorking && !createActiveWorking && workingJobs().length === 0 && createWorkingJobs().length === 0) stopPolling();
+}
+
+/* ================= 创作屏 ================= */
+
+function updateCreateMinutes() {
+  const minutes = Number($("create-minutes").value);
+  $("create-minutes-value").textContent = `${minutes} 分钟 · 约 ${minutes * 250} 字`;
+}
+
+function setCreateFormat(format) {
+  state.createFormat = format;
+  document.querySelectorAll(".segment").forEach((button) => {
+    const active = button.dataset.format === format;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-checked", String(active));
+  });
+  $("create-guest-row").classList.toggle("hidden", format !== "dialogue");
+  updateCreateCloneWarning();
+}
+
+async function loadCreateVoices() {
+  try {
+    const data = await api("/api/create/voices");
+    state.createVoices = {
+      system: data.system || [],
+      cloned: data.cloned || [],
+      local_clone_ready: Boolean(data.local_clone_ready),
+    };
+    populateCreateVoices();
+  } catch (_) { /* 声纹加载失败不阻塞界面 */ }
+}
+
+function populateCreateVoices() {
+  state.createVoiceMap = {};
+  const { system, cloned, local_clone_ready } = state.createVoices;
+  [$("create-voice-host"), $("create-voice-guest")].forEach((select) => {
+    const previous = select.value;
+    select.replaceChildren();
+    const systemGroup = document.createElement("optgroup");
+    systemGroup.label = "系统声线";
+    system.forEach((voice) => {
+      const value = `system|${voice.id}`;
+      state.createVoiceMap[value] = { kind: "system", voice: voice.id, label: voice.label };
+      systemGroup.add(new Option(`${voice.label}｜${voice.profile}`, value));
+    });
+    select.append(systemGroup);
+    if (cloned.length) {
+      const cloneGroup = document.createElement("optgroup");
+      cloneGroup.label = "克隆声纹";
+      cloned.forEach((voice) => {
+        const kindLabel = voice.kind === "qwen-clone" ? "云端克隆" : "本机克隆";
+        const value = `${voice.kind}|${voice.voice || voice.ref_audio}`;
+        state.createVoiceMap[value] = { kind: voice.kind, voice: voice.voice || "", ref_audio: voice.ref_audio || "", label: voice.label };
+        const option = new Option(`${voice.label}（${kindLabel}）`, value);
+        if (voice.kind === "local-clone" && !local_clone_ready) {
+          option.disabled = true;
+          option.textContent = `${voice.label}（本机克隆 · 本机服务未启动）`;
+        }
+        cloneGroup.add(option);
+      });
+      select.append(cloneGroup);
+    }
+    if (previous && state.createVoiceMap[previous]) select.value = previous;
+  });
+  updateCreateCloneWarning();
+}
+
+function createRoleVoice(selectId) {
+  const value = $(selectId).value;
+  const info = state.createVoiceMap[value];
+  if (!info) return null;
+  if (info.kind === "local-clone") return { kind: "local-clone", ref_audio: info.ref_audio };
+  return { kind: info.kind, voice: info.voice };
+}
+
+function createUsesClone() {
+  const host = state.createVoiceMap[$("create-voice-host").value];
+  const guest = state.createVoiceMap[$("create-voice-guest").value];
+  const hostClone = host && host.kind !== "system";
+  const guestClone = state.createFormat === "dialogue" && guest && guest.kind !== "system";
+  return Boolean(hostClone || guestClone);
+}
+
+function updateCreateCloneWarning() {
+  const blocked = createUsesClone() && state.settings?.voice_clone_authorized !== true;
+  $("create-clone-warning").classList.toggle("hidden", !blocked);
+  return blocked;
+}
+
+async function startCreate(event) {
+  event.preventDefault();
+  message($("create-message"), "");
+  const topic = $("create-topic").value.trim();
+  if (!topic) return message($("create-message"), "请先填写节目主题");
+  if (createUsesClone() && state.settings?.voice_clone_authorized !== true) {
+    updateCreateCloneWarning();
+    return message($("create-message"), "已选择克隆声纹但未确认授权，请先到「设置 → 声音克隆」勾选授权");
+  }
+  if (!$("create-rights").checked) return message($("create-message"), "请先勾选原创确认");
+
+  const role_voices = { host: createRoleVoice("create-voice-host") };
+  if (!role_voices.host) return message($("create-message"), "请先选择主播声纹");
+  if (state.createFormat === "dialogue") {
+    const guest = createRoleVoice("create-voice-guest");
+    if (!guest) return message($("create-message"), "双人对谈需要选择嘉宾声纹");
+    role_voices.guest = guest;
+  }
+
+  const button = $("create-start");
+  button.disabled = true;
+  try {
+    const job = await api("/api/create/jobs", {
+      method: "POST",
+      body: JSON.stringify({
+        topic,
+        format: state.createFormat,
+        target_minutes: Number($("create-minutes").value),
+        style_prompt: $("create-style").value.trim(),
+        reference_text: $("create-reference").value.trim(),
+        search: $("create-search").checked,
+        script_provider: $("create-script-provider").value,
+        role_voices,
+        intro_music: $("create-intro-music").value.trim(),
+        outro_music: $("create-outro-music").value.trim(),
+        teaser: $("create-teaser").checked,
+        rights_confirmed: true,
+        voice_clone_authorized: Boolean(state.settings?.voice_clone_authorized),
+        qwen_api_key: $("qwen-key").value.trim(),
+        deepseek_api_key: $("deepseek-key").value.trim(),
+      }),
+    });
+    $("qwen-key").value = "";
+    $("deepseek-key").value = "";
+    message($("create-message"), "已加入创作队列", true);
+    openCreateJobProgress(job);
+    startPolling();
+    loadHistory();
+  } catch (error) {
+    message($("create-message"), error.message);
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function createWorkingJobs() {
+  return state.createJobs.filter((job) => ["queued", "running"].includes(job.status));
+}
+
+async function refreshCreateQueue() {
+  try {
+    const { jobs } = await api("/api/create/jobs");
+    state.createJobs = jobs || [];
+  } catch (_) {
+    return;
+  }
+  renderCreateQueueList();
+  $("nav-create-dot").classList.toggle("hidden", createWorkingJobs().length === 0);
+}
+
+function renderCreateQueueList() {
+  const active = createWorkingJobs();
+  const section = $("create-queue-section");
+  const list = $("create-queue-list");
+  list.replaceChildren();
+  section.classList.toggle("hidden", active.length === 0);
+  active.forEach((job) => {
+    const item = document.createElement("button");
+    item.type = "button";
+    item.className = "queue-item";
+    if (job.job_id === state.activeCreateJob) item.classList.add("watching");
+    const dot = document.createElement("span");
+    dot.className = `queue-status ${job.status}`;
+    const title = document.createElement("strong");
+    title.textContent = job.title || "未命名创作";
+    const stateLabel = document.createElement("span");
+    stateLabel.className = "queue-state-label";
+    stateLabel.textContent = STATUS_LABELS[job.status] || "处理中";
+    const progress = document.createElement("span");
+    progress.className = "queue-progress";
+    progress.textContent = `${job.progress || 0}%`;
+    item.append(dot, title, stateLabel, progress);
+    item.addEventListener("click", () => openCreateJobProgress(job));
+    list.append(item);
+  });
+}
+
+function renderCreateJob(job) {
+  const view = state.createJobView;
+  const isNewJob = view.id !== job.job_id;
+  if (isNewJob) {
+    view.id = job.job_id;
+    view.trackerKey = "";
+    view.eventCount = 0;
+    $("create-job-events").replaceChildren();
+  }
+
+  $("create-progress-title").textContent = job.title || "创作进度";
+  $("create-job-message").textContent = job.message;
+  $("create-job-percent").textContent = `${job.progress}%`;
+  $("create-progress-bar").style.width = `${job.progress}%`;
+  $("create-overall-progress").setAttribute("aria-valuenow", String(job.progress || 0));
+  $("create-job-status-dot").style.background = job.status === "failed" ? "var(--red)" : job.status === "completed" ? "var(--mint)" : "var(--amber)";
+
+  const activeStage = stageForCreateJob(job);
+  const activeIndex = CREATE_STAGES.findIndex((item) => item.id === activeStage.id);
+  const completedStages = job.status === "completed" ? CREATE_STAGES.length : Math.max(0, activeIndex);
+  $("create-job-completed-count").textContent = `${completedStages}/${CREATE_STAGES.length} 个阶段 · ${job.progress}%`;
+
+  // 阶段步骤条：只在阶段或状态变化时重建，避免轮询闪烁
+  const trackerKey = `${activeStage.id}:${job.status}`;
+  if (trackerKey !== view.trackerKey) {
+    view.trackerKey = trackerKey;
+    const tracker = $("create-job-stage-tracker");
+    tracker.replaceChildren();
+    CREATE_STAGES.forEach((stage, index) => {
+      const item = document.createElement("li");
+      item.textContent = stage.label;
+      if (job.status === "completed" || index < activeIndex) item.className = "done";
+      else if (index === activeIndex) item.className = job.status === "failed" ? "failed" : "active";
+      tracker.append(item);
+    });
+  }
+
+  const detail = job.stage_progress || {};
+  const current = Number(detail.current || 0);
+  const total = detail.total == null ? null : Number(detail.total);
+  const unit = detail.unit || "项";
+  const stagePercent = total > 0 ? Math.min(100, Math.round(current / total * 100)) : 0;
+  $("create-job-stage-name").textContent = detail.label || activeStage.label;
+  $("create-job-stage-detail").textContent = detail.detail || job.message || "正在处理";
+  $("create-job-stage-count").textContent = total == null ? "等待服务返回" : `${current}/${total} ${unit}`;
+  $("create-job-detail-current").textContent = total == null ? `${current} ${unit}` : `${current}/${total} ${unit}`;
+  $("create-job-stage-bar").style.width = `${stagePercent}%`;
+  $("create-stage-progress").classList.toggle("indeterminate", total == null && job.status === "running");
+  $("create-stage-progress").setAttribute("aria-valuenow", String(stagePercent));
+  $("create-job-last-activity").textContent = relativeActivity(Number(detail.last_activity_at || job.updated_at || 0));
+
+  // 活动记录：增量 prepend，不整树重建
+  const events = $("create-job-events");
+  const all = job.events || [];
+  if (!isNewJob && all.length < view.eventCount) {
+    events.replaceChildren();
+    view.eventCount = 0;
+  }
+  if (all.length > view.eventCount) {
+    const fresh = all.slice(view.eventCount);
+    for (let index = fresh.length - 1; index >= 0; index -= 1) {
+      events.prepend(eventLine(fresh[index]));
+    }
+    view.eventCount = all.length;
+  }
+
+  if (job.status === "completed" && job.media?.mp3) {
+    $("create-job-result").classList.remove("hidden");
+    $("create-result-title").textContent = job.title;
+    if ($("create-result-audio").getAttribute("src") !== job.media.mp3) $("create-result-audio").src = job.media.mp3;
+    loadShownotes(job.media.shownotes);
+    const openButton = $("create-result-open-folder");
+    openButton.onclick = () => openFolder(job.job_id, openButton, $("create-result-folder-message"), "/api/create/jobs");
+  } else {
+    $("create-job-result").classList.add("hidden");
+  }
+}
+
+async function loadShownotes(url) {
+  const pre = $("create-shownotes");
+  if (!url) {
+    $("create-shownotes-wrap").classList.add("hidden");
+    return;
+  }
+  $("create-shownotes-wrap").classList.remove("hidden");
+  if (pre.dataset.loaded === url) return;
+  try {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`读取失败（${response.status}）`);
+    pre.textContent = await response.text();
+    pre.dataset.loaded = url;
+  } catch (_) {
+    pre.textContent = "Show Notes 读取失败。";
+  }
+}
+
+function openCreateJobProgress(job) {
+  state.activeCreateJob = job.job_id;
+  $("create-progress-section").classList.remove("hidden");
+  renderCreateJob(job);
+  if (["queued", "running"].includes(job.status)) startPolling();
+  if (state.view === "create") {
+    $("create-progress-section").scrollIntoView({ behavior: "smooth", block: "start" });
+  } else {
+    goTo("create");
+  }
 }
 
 /* ================= 打开成品文件夹 ================= */
@@ -713,10 +1040,10 @@ function flashButton(button, text, restoreAfter = 2600) {
   }, restoreAfter);
 }
 
-async function openFolder(jobId, button, statusEl = null) {
+async function openFolder(jobId, button, statusEl = null, basePath = "/api/jobs") {
   button.disabled = true;
   try {
-    await api(`/api/jobs/${encodeURIComponent(jobId)}/open-folder`, { method: "POST", body: "{}" });
+    await api(`${basePath}/${encodeURIComponent(jobId)}/open-folder`, { method: "POST", body: "{}" });
     if (statusEl) message(statusEl, "已打开文件夹", true);
     flashButton(button, "已打开文件夹");
   } catch (error) {
@@ -773,7 +1100,12 @@ async function redoAsrJob(jobId, button) {
 
 async function loadHistory() {
   try {
-    const { jobs } = await api("/api/jobs");
+    const [dubResult, createResult] = await Promise.all([
+      api("/api/jobs").catch(() => ({ jobs: [] })),
+      api("/api/create/jobs").catch(() => ({ jobs: [] })),
+    ]);
+    const jobs = [...(dubResult.jobs || []), ...(createResult.jobs || [])]
+      .sort((a, b) => Number(b.updated_at || 0) - Number(a.updated_at || 0));
     const list = $("history-list");
     list.replaceChildren();
     if (!jobs.length) {
@@ -784,17 +1116,24 @@ async function loadHistory() {
       return;
     }
     jobs.forEach((job) => {
+      const isCreate = job.kind === "create";
       const card = document.createElement("article");
       card.className = "history-card";
       const header = document.createElement("header");
       const block = document.createElement("div");
       const title = document.createElement("h3");
       title.textContent = job.title;
+      if (isCreate) {
+        const badge = document.createElement("span");
+        badge.className = "kind-badge";
+        badge.textContent = "创作";
+        title.append(badge);
+      }
       const date = document.createElement("span");
       date.textContent = job.updated_at ? new Date(job.updated_at * 1000).toLocaleString("zh-CN") : "历史任务";
       const feed = document.createElement("span");
       feed.className = "history-feed";
-      feed.textContent = job.feed_title ? `节目：${job.feed_title}` : "节目：未分类播客";
+      feed.textContent = job.feed_title ? `节目：${job.feed_title}` : isCreate ? "AI 创作节目" : "节目：未分类播客";
       if (job.parent_job_id) feed.textContent += " · 按角色重制版";
       block.append(title, feed, date);
       const status = document.createElement("span");
@@ -815,7 +1154,7 @@ async function loadHistory() {
       const historyStage = document.createElement("div");
       historyStage.className = "history-stage";
       const stageName = document.createElement("span");
-      stageName.textContent = `当前：${job.stage_progress?.label || stageForJob(job).label}`;
+      stageName.textContent = `当前：${job.stage_progress?.label || (isCreate ? stageForCreateJob(job).label : stageForJob(job).label)}`;
       const stageCount = document.createElement("span");
       stageCount.textContent = job.stage_progress?.total != null
         ? `${job.stage_progress.current}/${job.stage_progress.total} ${job.stage_progress.unit || "项"}`
@@ -841,9 +1180,9 @@ async function loadHistory() {
       view.type = "button";
       view.className = "view-progress-button";
       view.textContent = ["queued", "running"].includes(job.status) ? "查看实时进度" : "查看进度详情";
-      view.addEventListener("click", () => openJobProgress(job));
+      view.addEventListener("click", () => (isCreate ? openCreateJobProgress(job) : openJobProgress(job)));
       actions.append(view);
-      if (["failed", "paused"].includes(job.status)) {
+      if (!isCreate && ["failed", "paused"].includes(job.status)) {
         const resume = document.createElement("button");
         resume.type = "button";
         resume.className = "resume-button";
@@ -851,18 +1190,20 @@ async function loadHistory() {
         resume.addEventListener("click", () => resumeJob(job.job_id, resume));
         actions.append(resume);
       }
-      if (job.media?.mp3) {
+      if (!isCreate && job.media?.mp3) {
         const redo = document.createElement("button");
         redo.type = "button";
         redo.className = "redo-button";
         redo.textContent = "重新按角色制作";
         redo.addEventListener("click", () => redoAsrJob(job.job_id, redo));
         actions.append(redo);
+      }
+      if (job.media?.mp3) {
         const openButton = document.createElement("button");
         openButton.type = "button";
         openButton.className = "open-folder-button";
         openButton.textContent = "打开成品文件夹";
-        openButton.addEventListener("click", () => openFolder(job.job_id, openButton));
+        openButton.addEventListener("click", () => openFolder(job.job_id, openButton, null, isCreate ? "/api/create/jobs" : "/api/jobs"));
         actions.append(openButton);
       }
       card.append(actions);
@@ -1032,6 +1373,7 @@ function applySettings(settings) {
   updateDiarizationControls();
   updateCloneUI();
   updateSettingsSummary();
+  updateCreateCloneWarning();
 }
 
 function updateDiarizationControls() {
@@ -1215,6 +1557,14 @@ async function init() {
   $("refresh-history").addEventListener("click", loadHistory);
   document.querySelectorAll(".preset").forEach((button) => button.addEventListener("click", () => applyPreset(button.dataset.preset)));
 
+  $("create-form").addEventListener("submit", startCreate);
+  $("create-minutes").addEventListener("input", updateCreateMinutes);
+  document.querySelectorAll(".segment").forEach((button) => {
+    button.addEventListener("click", () => setCreateFormat(button.dataset.format));
+  });
+  $("create-voice-host").addEventListener("change", updateCreateCloneWarning);
+  $("create-voice-guest").addEventListener("change", updateCreateCloneWarning);
+
   $("translation-provider").addEventListener("change", () => updateModels());
   $("translation-model").addEventListener("change", updateSettingsSummary);
   $("voice-primary").addEventListener("change", updateSettingsSummary);
@@ -1238,6 +1588,7 @@ async function init() {
   updateModels();
   applyPreset("balanced");
   updateCloneUI();
+  updateCreateMinutes();
   $("rss-url").value = localStorage.getItem("podcastDubber.lastRss") || "";
   showView(currentRoute());
 
@@ -1257,10 +1608,15 @@ async function init() {
   }
   loadDiscoveryTop();
   loadHistory();
+  loadCreateVoices();
   await refreshQueue();
+  await refreshCreateQueue();
   const working = workingJobs();
+  const createWorking = createWorkingJobs();
   if (working.length && !state.activeJob) {
     openJobProgress(working[0]);
+  } else if (createWorking.length && !state.activeCreateJob) {
+    openCreateJobProgress(createWorking[0]);
   }
 }
 

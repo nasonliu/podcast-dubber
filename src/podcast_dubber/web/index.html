@@ -38,6 +38,11 @@
             <span class="nav-label">制作</span>
             <span id="nav-studio-dot" class="nav-dot hidden" aria-label="有任务在进行"></span>
           </a>
+          <a class="nav-item" href="#/create" data-view="create">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/><path d="M18.6 2.6l.6 1.5 1.5.6-1.5.6-.6 1.5-.6-1.5-1.5-.6 1.5-.6z" fill="currentColor" stroke="none"/></svg>
+            <span class="nav-label">创作</span>
+            <span id="nav-create-dot" class="nav-dot hidden" aria-label="有创作任务在进行"></span>
+          </a>
           <a class="nav-item" href="#/library" data-view="library">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
             <span class="nav-label">作品</span>
@@ -278,7 +283,150 @@
           </section>
         </section>
 
-        <!-- ========== 屏 4：作品 ========== -->
+        <!-- ========== 屏 4：创作 ========== -->
+        <section id="view-create" class="view hidden" aria-labelledby="create-title">
+          <header class="view-head">
+            <p class="section-kicker">CREATE</p>
+            <h1 id="create-title">创作</h1>
+            <p class="view-note">给一个主题，自动搜集资料、撰写稿件并生成中文播客节目。</p>
+          </header>
+
+          <form id="create-form" class="panel create-panel">
+            <label>主题
+              <textarea id="create-topic" rows="3" maxlength="500" placeholder="例如：2026 年固态电池走到哪一步了"></textarea>
+            </label>
+
+            <div class="create-row">
+              <div class="create-block">
+                <span class="create-block-label">形式</span>
+                <div class="segmented" role="radiogroup" aria-label="节目形式">
+                  <button type="button" class="segment active" data-format="solo" role="radio" aria-checked="true">单人讲座</button>
+                  <button type="button" class="segment" data-format="dialogue" role="radio" aria-checked="false">双人对谈</button>
+                </div>
+              </div>
+              <div class="range-field create-minutes-field">
+                <label for="create-minutes">目标时长</label><output id="create-minutes-value">10 分钟 · 约 2500 字</output>
+                <input id="create-minutes" type="range" min="2" max="60" step="1" value="10">
+              </div>
+            </div>
+
+            <label>风格要求（可空）
+              <input id="create-style" type="text" autocomplete="off" placeholder="自然亲切，像朋友聊天">
+            </label>
+
+            <div class="create-row">
+              <label class="loudness-toggle">
+                <input id="create-search" type="checkbox" checked>
+                <span><strong>联网搜索资料</strong><small>千问联网搜集资料，约 0.003 元/次</small></span>
+              </label>
+              <label>写稿模型
+                <select id="create-script-provider">
+                  <option value="deepseek">DeepSeek（默认）</option>
+                  <option value="qwen">阿里千问</option>
+                </select>
+              </label>
+            </div>
+
+            <details class="create-details">
+              <summary>参考材料（可空）</summary>
+              <textarea id="create-reference" rows="4" placeholder="粘贴希望节目参考的文字材料"></textarea>
+            </details>
+
+            <div class="create-row">
+              <label>主播声纹
+                <select id="create-voice-host"></select>
+              </label>
+              <label id="create-guest-row" class="hidden">对谈嘉宾声纹
+                <select id="create-voice-guest"></select>
+              </label>
+            </div>
+
+            <div class="create-row">
+              <label>开场音乐
+                <input id="create-intro-music" type="text" autocomplete="off" placeholder="可选，本机音频文件路径">
+              </label>
+              <label>结尾音乐
+                <input id="create-outro-music" type="text" autocomplete="off" placeholder="可选，本机音频文件路径">
+              </label>
+            </div>
+
+            <label class="loudness-toggle">
+              <input id="create-teaser" type="checkbox" checked>
+              <span><strong>生成亮点片段</strong><small>从成片中剪出一段亮点，便于快速试听和分享</small></span>
+            </label>
+
+            <label class="rights-check">
+              <input id="create-rights" type="checkbox">
+              <span>我确认该主题为原创内容，生成的节目仅个人使用。</span>
+            </label>
+            <div class="create-actions">
+              <button id="create-start" class="start-button" type="submit"><span>开始创作</span><b aria-hidden="true">→</b></button>
+              <span id="create-clone-warning" class="clone-warning-inline hidden" role="status">克隆声纹需要在设置里确认授权</span>
+            </div>
+            <div id="create-message" class="form-message" role="alert"></div>
+          </form>
+
+          <section id="create-queue-section" class="queue-section hidden" aria-labelledby="create-queue-title">
+            <div class="staged-head">
+              <h2 id="create-queue-title">创作队列</h2>
+              <span class="queue-hint">后端自动逐个执行</span>
+            </div>
+            <div id="create-queue-list" class="queue-list"></div>
+          </section>
+
+          <section id="create-progress-section" class="hidden" aria-labelledby="create-progress-title">
+            <div class="staged-head">
+              <h2 id="create-progress-title">创作进度</h2>
+            </div>
+            <article class="progress-card">
+              <div class="progress-topline">
+                <div><span id="create-job-status-dot"></span><strong id="create-job-message">准备中</strong></div>
+                <b id="create-job-percent">0%</b>
+              </div>
+              <ol id="create-job-stage-tracker" class="stage-tracker five" aria-label="创作阶段"></ol>
+              <div class="overall-caption"><span>总体进度</span><span id="create-job-completed-count">0/5 个阶段</span></div>
+              <div id="create-overall-progress" class="progress-track" role="progressbar" aria-label="总体进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="create-progress-bar"></i></div>
+              <section class="stage-detail" aria-labelledby="create-job-stage-name">
+                <div class="stage-detail-head">
+                  <div><span>当前阶段</span><strong id="create-job-stage-name">准备任务</strong></div>
+                  <b id="create-job-stage-count">等待开始</b>
+                </div>
+                <div id="create-stage-progress" class="stage-progress-track" role="progressbar" aria-label="当前阶段进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="create-job-stage-bar"></i></div>
+                <p id="create-job-stage-detail">正在准备任务信息。</p>
+                <div class="progress-metrics two">
+                  <div><span>已完成</span><strong id="create-job-detail-current">—</strong></div>
+                  <div><span>最近活动</span><strong id="create-job-last-activity">刚刚</strong></div>
+                </div>
+              </section>
+              <div class="event-head"><span>活动记录</span><small>最新在前</small></div>
+              <ol id="create-job-events" class="event-list" aria-live="polite"></ol>
+              <div id="create-job-result" class="job-result hidden">
+                <div>
+                  <span>创作完成</span>
+                  <h3 id="create-result-title"></h3>
+                </div>
+                <div class="audio-card">
+                  <span class="audio-card-label">节目试听</span>
+                  <audio id="create-result-audio" controls preload="metadata"></audio>
+                </div>
+                <details id="create-shownotes-wrap" class="shownotes-wrap">
+                  <summary>Show Notes</summary>
+                  <pre id="create-shownotes" class="shownotes">正在读取…</pre>
+                </details>
+                <p class="result-note">节目为 AI 生成内容，文件夹中附带披露说明文件。</p>
+                <div class="result-row">
+                  <button id="create-result-open-folder" class="open-folder-button" type="button">
+                    <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+                    打开成品文件夹
+                  </button>
+                  <span id="create-result-folder-message" role="status"></span>
+                </div>
+              </div>
+            </article>
+          </section>
+        </section>
+
+        <!-- ========== 屏 5：作品 ========== -->
         <section id="view-library" class="view hidden" aria-labelledby="history-title">
           <header class="view-head row">
             <div>
@@ -291,7 +439,7 @@
           <div id="history-list" class="history-list"><p class="empty-state">还没有作品。</p></div>
         </section>
 
-        <!-- ========== 屏 5：设置 ========== -->
+        <!-- ========== 屏 6：设置 ========== -->
         <section id="view-settings" class="view hidden" aria-labelledby="settings-title">
           <header class="view-head">
             <p class="section-kicker">SETTINGS</p>
