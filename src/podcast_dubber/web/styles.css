@@ -1078,6 +1078,78 @@ audio { width: 100%; accent-color: var(--amber); }
   color: var(--mint); font-size: 10px; font-weight: 750; letter-spacing: 0.06em;
 }
 
+/* ---------- 声纹屏 ---------- */
+.vp-stack { display: grid; gap: 18px; }
+.vp-card { margin: 0; padding: 24px; }
+.vp-card-title { margin: 0 0 14px; font-family: var(--font-display); font-size: 20px; font-weight: 500; }
+.vp-notice {
+  margin: 0 0 14px; padding: 13px 15px;
+  border: 1px solid var(--amber-line); border-radius: var(--r-sm);
+  background: var(--amber-soft);
+  color: var(--text-dim); font-size: 13px; line-height: 1.65;
+}
+.vp-reading {
+  margin: 10px 0; padding: 13px 15px;
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  background: rgba(8, 11, 17, 0.45);
+  color: var(--muted); font-size: 13px; line-height: 1.75;
+}
+.vp-reading strong {
+  display: block; margin-bottom: 5px;
+  color: var(--text-dim); font-size: 10.5px; font-weight: 700;
+  letter-spacing: 0.14em;
+}
+.vp-recorder-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin: 14px 0 10px; }
+.vp-timer { font-family: var(--font-mono); color: var(--amber); font-size: 15px; min-width: 72px; }
+#vp-record-playback { height: 36px; margin-bottom: 6px; }
+.vp-status-line { margin: 6px 0 0; color: var(--muted); font-size: 11.5px; }
+.vp-status-line.ok { color: var(--mint); }
+.vp-status-line.bad { color: var(--red); }
+.vp-import-track { margin: 16px 0 8px; }
+
+.vp-list-rows { display: grid; gap: 10px; }
+.vp-row {
+  border: 1px solid var(--line); border-radius: var(--r-md);
+  background: var(--panel-solid);
+  padding: 14px 16px;
+  display: grid; gap: 10px;
+}
+.vp-row-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.vp-name { font-size: 14.5px; font-weight: 700; cursor: pointer; border-bottom: 1px dashed transparent; transition: color 0.18s var(--ease), border-color 0.18s var(--ease); }
+.vp-name:hover { color: var(--amber); border-color: var(--amber-line); }
+.vp-rename-input {
+  background: rgba(8, 11, 17, 0.7);
+  border: 1px solid var(--amber-line); border-radius: 8px;
+  color: var(--text); padding: 6px 10px; font-size: 13.5px; outline: 0;
+  max-width: 240px;
+}
+.vp-kind {
+  display: inline-block; padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 10px; font-weight: 750; letter-spacing: 0.06em;
+  border: 1px solid var(--line-strong); color: var(--muted);
+}
+.vp-kind.system { border-color: var(--amber-line); background: var(--amber-soft); color: var(--amber); }
+.vp-kind.qwen-clone, .vp-kind.local-clone { border-color: var(--mint-line); background: var(--mint-soft); color: var(--mint); }
+.vp-own {
+  display: inline-block; padding: 2px 9px; border-radius: 999px;
+  border: 1px solid var(--mint-line); color: var(--mint);
+  font-size: 10px; font-weight: 750; letter-spacing: 0.06em;
+}
+.vp-meta { display: flex; gap: 14px; flex-wrap: wrap; color: var(--muted); font-size: 11.5px; }
+.vp-row audio { height: 34px; }
+.vp-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.vp-speak { display: flex; gap: 8px; flex: 1; min-width: 220px; }
+.vp-speak input {
+  flex: 1; min-width: 140px;
+  background: rgba(8, 11, 17, 0.6);
+  border: 1px solid var(--line); border-radius: var(--r-sm);
+  color: var(--text); padding: 8px 12px; outline: 0; font-size: 12.5px;
+  transition: border-color 0.2s var(--ease), box-shadow 0.2s var(--ease);
+}
+.vp-speak input:focus { border-color: var(--amber-line); box-shadow: 0 0 0 3px var(--amber-soft); }
+.vp-row-status { color: var(--red); font-size: 11.5px; }
+
 /* ---------- 滚动条 ---------- */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }

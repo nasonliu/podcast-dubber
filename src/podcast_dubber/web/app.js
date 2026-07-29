@@ -29,6 +29,7 @@ const VIEWS = {
   episodes: "view-episodes",
   studio: "view-studio",
   create: "view-create",
+  voiceprints: "view-voiceprints",
   library: "view-library",
   settings: "view-settings",
 };
@@ -141,6 +142,7 @@ function showView(name) {
     loadCreateVoices();
     refreshCreateQueue();
   }
+  if (name === "voiceprints") loadVoiceprints();
 }
 
 function goTo(name) {
@@ -1028,6 +1030,411 @@ function openCreateJobProgress(job) {
   }
 }
 
+/* ================= 声纹屏 ================= */
+
+const vpRecorder = {
+  stream: null,
+  recorder: null,
+  chunks: [],
+  timer: null,
+  startAt: 0,
+  blob: null,
+  url: null,
+  format: "webm",
+  seconds: 0,
+};
+let vpImportTimer = null;
+
+function vpRecordingSupported() {
+  return Boolean(navigator.mediaDevices?.getUserMedia) && typeof MediaRecorder !== "undefined";
+}
+
+function initVoiceprintRecorder() {
+  if (vpRecordingSupported()) return;
+  $("vp-record-unsupported").classList.remove("hidden");
+  $("vp-recorder-ui").classList.add("hidden");
+}
+
+function vpSetRecordStatus(text, kind = "") {
+  const target = $("vp-record-status");
+  target.textContent = text;
+  target.className = `vp-status-line${kind ? ` ${kind}` : ""}`;
+}
+
+async function vpStartRecording() {
+  vpSetRecordStatus("");
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const mime = ["audio/webm;codecs=opus", "audio/webm"].find((type) => MediaRecorder.isTypeSupported(type)) || "";
+    const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
+    vpRecorder.stream = stream;
+    vpRecorder.recorder = recorder;
+    vpRecorder.chunks = [];
+    vpRecorder.format = (recorder.mimeType || mime).includes("webm") ? "webm" : "wav";
+    recorder.addEventListener("dataavailable", (event) => {
+      if (event.data.size) vpRecorder.chunks.push(event.data);
+    });
+    recorder.addEventListener("stop", vpRecordingStopped, { once: true });
+    recorder.start();
+    vpRecorder.startAt = Date.now();
+    $("vp-record-button").textContent = "停止录音";
+    $("vp-record-again").classList.add("hidden");
+    $("vp-record-playback").classList.add("hidden");
+    $("vp-submit").disabled = true;
+    vpSetRecordStatus("正在录音，请朗读上面任意一段文字…", "ok");
+    vpRecorder.timer = window.setInterval(() => {
+      const seconds = Math.floor((Date.now() - vpRecorder.startAt) / 1000);
+      $("vp-record-timer").textContent = `${seconds} 秒`;
+    }, 500);
+  } catch (_) {
+    vpSetRecordStatus("无法使用麦克风，请检查系统麦克风权限，或改用下方导入音频。", "bad");
+  }
+}
+
+function vpStopRecording() {
+  if (vpRecorder.recorder && vpRecorder.recorder.state !== "inactive") vpRecorder.recorder.stop();
+  if (vpRecorder.stream) vpRecorder.stream.getTracks().forEach((track) => track.stop());
+  if (vpRecorder.timer) window.clearInterval(vpRecorder.timer);
+  vpRecorder.timer = null;
+}
+
+function vpRecordingStopped() {
+  const seconds = Math.round((Date.now() - vpRecorder.startAt) / 1000);
+  vpRecorder.seconds = seconds;
+  vpRecorder.blob = new Blob(vpRecorder.chunks, { type: vpRecorder.recorder?.mimeType || "audio/webm" });
+  if (vpRecorder.url) URL.revokeObjectURL(vpRecorder.url);
+  vpRecorder.url = URL.createObjectURL(vpRecorder.blob);
+  const playback = $("vp-record-playback");
+  playback.src = vpRecorder.url;
+  playback.classList.remove("hidden");
+  $("vp-record-button").textContent = "开始录音";
+  $("vp-record-again").classList.remove("hidden");
+  $("vp-record-timer").textContent = `已录 ${seconds} 秒`;
+  if (seconds < 15) {
+    $("vp-submit").disabled = true;
+    vpSetRecordStatus(`只录到 ${seconds} 秒，不足 15 秒，请重录。`, "bad");
+  } else if (seconds > 60) {
+    $("vp-submit").disabled = true;
+    vpSetRecordStatus(`录了 ${seconds} 秒，超过 60 秒上限，请重录。`, "bad");
+  } else {
+    $("vp-submit").disabled = false;
+    vpSetRecordStatus(`已录 ${seconds} 秒，可以先试听，满意后保存。`, "ok");
+  }
+}
+
+function vpResetRecording() {
+  vpRecorder.blob = null;
+  vpRecorder.seconds = 0;
+  if (vpRecorder.url) URL.revokeObjectURL(vpRecorder.url);
+  vpRecorder.url = null;
+  $("vp-record-playback").classList.add("hidden");
+  $("vp-record-playback").removeAttribute("src");
+  $("vp-record-timer").textContent = "0 秒";
+  $("vp-record-again").classList.add("hidden");
+  $("vp-submit").disabled = true;
+  vpSetRecordStatus("");
+}
+
+function blobToBase64(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.addEventListener("load", () => resolve(String(reader.result).split(",")[1] || ""));
+    reader.addEventListener("error", () => reject(new Error("录音读取失败")));
+    reader.readAsDataURL(blob);
+  });
+}
+
+async function vpSubmit() {
+  message($("vp-submit-message"), "");
+  if (!vpRecorder.blob) return message($("vp-submit-message"), "请先录制一段人声");
+  if (vpRecorder.seconds < 15 || vpRecorder.seconds > 60) {
+    return message($("vp-submit-message"), "录音时长需要在 15–60 秒之间，请重录");
+  }
+  const label = $("vp-label").value.trim() || "我的声音";
+  const button = $("vp-submit");
+  button.disabled = true;
+  const original = button.querySelector("span").textContent;
+  button.querySelector("span").textContent = "正在保存…";
+  try {
+    const audio = await blobToBase64(vpRecorder.blob);
+    await api("/api/voiceprints", {
+      method: "POST",
+      body: JSON.stringify({
+        label,
+        audio,
+        format: vpRecorder.format,
+        enroll_cloud: $("vp-enroll-cloud").checked,
+      }),
+    });
+    message($("vp-submit-message"), `已保存声纹「${label}」`, true);
+    vpResetRecording();
+    loadVoiceprints();
+  } catch (error) {
+    message($("vp-submit-message"), error.message);
+  } finally {
+    button.querySelector("span").textContent = original;
+    button.disabled = !vpRecorder.blob;
+  }
+}
+
+async function vpImport() {
+  message($("vp-import-message"), "");
+  const path = $("vp-import-path").value.trim();
+  if (!path) return message($("vp-import-message"), "请填写音频文件的本机路径");
+  const button = $("vp-import-submit");
+  button.disabled = true;
+  $("vp-import-progress-wrap").classList.remove("hidden");
+  $("vp-import-bar").style.width = "0%";
+  $("vp-import-detail").textContent = "正在提交…";
+  try {
+    const { task_id } = await api("/api/voiceprints/import", {
+      method: "POST",
+      body: JSON.stringify({ path, enroll_cloud: $("vp-import-enroll-cloud").checked }),
+    });
+    vpPollImport(task_id);
+  } catch (error) {
+    message($("vp-import-message"), error.message);
+    $("vp-import-progress-wrap").classList.add("hidden");
+    button.disabled = false;
+  }
+}
+
+function vpPollImport(taskId) {
+  if (vpImportTimer) window.clearInterval(vpImportTimer);
+  const tick = async () => {
+    try {
+      const task = await api(`/api/voiceprints/import/${encodeURIComponent(taskId)}`);
+      $("vp-import-bar").style.width = `${Number(task.progress || 0)}%`;
+      $("vp-import-detail").textContent = task.detail || "正在识别…";
+      if (task.status === "completed") {
+        window.clearInterval(vpImportTimer);
+        vpImportTimer = null;
+        const count = Number(task.result?.count || 0);
+        message($("vp-import-message"), `识别出 ${count} 个声纹，已加入声纹库`, true);
+        $("vp-import-detail").textContent = "识别完成";
+        $("vp-import-submit").disabled = false;
+        loadVoiceprints();
+      } else if (task.status === "failed") {
+        window.clearInterval(vpImportTimer);
+        vpImportTimer = null;
+        message($("vp-import-message"), task.detail || "识别失败");
+        $("vp-import-submit").disabled = false;
+      }
+    } catch (_) { /* 下一轮轮询会重试 */ }
+  };
+  tick();
+  vpImportTimer = window.setInterval(tick, 800);
+}
+
+async function loadVoiceprints() {
+  try {
+    const data = await api("/api/voiceprints");
+    state.voiceprints = data.voiceprints || [];
+    const localReady = Boolean(data.local_clone_ready);
+    const status = $("vp-local-status");
+    status.textContent = `本机克隆服务：${localReady ? "在线" : "未启动"}`;
+    status.className = `vp-status-line ${localReady ? "ok" : ""}`;
+    renderVoiceprints();
+  } catch (_) { /* 声纹列表加载失败不阻塞界面 */ }
+}
+
+function vpKindBadge(kind) {
+  const labels = { system: "系统声线", "qwen-clone": "云端克隆", "local-clone": "本机克隆" };
+  const badge = document.createElement("span");
+  badge.className = `vp-kind ${kind || "none"}`;
+  badge.textContent = labels[kind] || "未配声线";
+  return badge;
+}
+
+async function vpPlayReference(vp, button, audio, statusEl) {
+  button.disabled = true;
+  statusEl.textContent = "";
+  try {
+    const { url } = await api(`/api/voiceprints/${encodeURIComponent(vp.feed_key)}/${encodeURIComponent(vp.identity_id)}/reference-url`, { method: "POST", body: "{}" });
+    audio.src = url;
+    audio.classList.remove("hidden");
+    await audio.play().catch(() => {});
+  } catch (error) {
+    statusEl.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+
+async function vpSpeak(vp, input, button, audio, statusEl) {
+  const text = input.value.trim();
+  statusEl.textContent = "";
+  if (!text) {
+    statusEl.textContent = "先输入一句想听的话";
+    return;
+  }
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = "合成中…";
+  try {
+    const { url } = await api(`/api/voiceprints/${encodeURIComponent(vp.feed_key)}/${encodeURIComponent(vp.identity_id)}/speak`, {
+      method: "POST",
+      body: JSON.stringify({ text }),
+    });
+    audio.src = url;
+    audio.classList.remove("hidden");
+    await audio.play().catch(() => {});
+  } catch (error) {
+    statusEl.textContent = error.message;
+  } finally {
+    button.textContent = original;
+    button.disabled = false;
+  }
+}
+
+function vpInlineRename(head, nameEl, vp, statusEl) {
+  const input = document.createElement("input");
+  input.type = "text";
+  input.className = "vp-rename-input";
+  input.value = vp.label;
+  input.maxLength = 40;
+  input.setAttribute("aria-label", "新的声纹名称");
+  nameEl.replaceWith(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = async (commit) => {
+    if (done) return;
+    done = true;
+    const next = input.value.trim();
+    if (!commit || !next || next === vp.label) {
+      input.replaceWith(nameEl);
+      return;
+    }
+    try {
+      await api(`/api/voiceprints/${encodeURIComponent(vp.feed_key)}/${encodeURIComponent(vp.identity_id)}/rename`, {
+        method: "POST",
+        body: JSON.stringify({ label: next }),
+      });
+      loadVoiceprints();
+    } catch (error) {
+      statusEl.textContent = error.message;
+      input.replaceWith(nameEl);
+    }
+  };
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") finish(true);
+    if (event.key === "Escape") finish(false);
+  });
+  input.addEventListener("blur", () => finish(true));
+}
+
+async function vpDelete(vp, button) {
+  const confirmed = window.confirm(`确定删除声纹「${vp.label}」？此操作不可恢复。`);
+  if (!confirmed) return;
+  button.disabled = true;
+  try {
+    await api(`/api/voiceprints/${encodeURIComponent(vp.feed_key)}/${encodeURIComponent(vp.identity_id)}/delete`, { method: "POST", body: "{}" });
+    loadVoiceprints();
+  } catch (error) {
+    button.textContent = error.message;
+    window.setTimeout(() => {
+      button.textContent = "删除";
+      button.disabled = false;
+    }, 2600);
+  }
+}
+
+function renderVoiceprints() {
+  const list = $("vp-list");
+  list.replaceChildren();
+  if (!state.voiceprints.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-state";
+    empty.textContent = "还没有声纹。录制一段声音或导入音频开始。";
+    list.append(empty);
+    return;
+  }
+  state.voiceprints.forEach((vp) => {
+    const row = document.createElement("article");
+    row.className = "vp-row";
+
+    const head = document.createElement("div");
+    head.className = "vp-row-head";
+    const name = document.createElement("strong");
+    name.className = "vp-name";
+    name.textContent = vp.label;
+    name.title = "点击重命名";
+    const status = document.createElement("span");
+    status.className = "vp-row-status";
+    status.setAttribute("role", "status");
+    name.addEventListener("click", () => vpInlineRename(head, name, vp, status));
+    head.append(name, vpKindBadge(vp.kind || ""));
+    if (vp.own) {
+      const own = document.createElement("span");
+      own.className = "vp-own";
+      own.textContent = "我的声纹";
+      head.append(own);
+    }
+
+    const meta = document.createElement("div");
+    meta.className = "vp-meta";
+    const source = document.createElement("span");
+    source.textContent = `来源：${vp.own ? "我的声纹" : vp.source || "未知节目"}`;
+    const samples = document.createElement("span");
+    samples.textContent = `${Number(vp.sample_count || 0)} 个样本`;
+    const updated = document.createElement("span");
+    updated.textContent = vp.updated_at ? `更新于 ${new Date(vp.updated_at * 1000).toLocaleString("zh-CN")}` : "";
+    meta.append(source, samples, updated);
+
+    const audio = document.createElement("audio");
+    audio.controls = true;
+    audio.preload = "none";
+    audio.classList.add("hidden");
+
+    const actions = document.createElement("div");
+    actions.className = "vp-actions";
+    const playButton = document.createElement("button");
+    playButton.type = "button";
+    playButton.className = "view-progress-button";
+    playButton.textContent = "▶ 试听原声";
+    playButton.addEventListener("click", () => vpPlayReference(vp, playButton, audio, status));
+    actions.append(playButton);
+
+    const speakWrap = document.createElement("div");
+    speakWrap.className = "vp-speak";
+    const speakInput = document.createElement("input");
+    speakInput.type = "text";
+    speakInput.maxLength = 120;
+    speakInput.placeholder = "输入一句想听的话…";
+    speakInput.setAttribute("aria-label", `让 ${vp.label} 说一句话`);
+    const speakButton = document.createElement("button");
+    speakButton.type = "button";
+    speakButton.className = "redo-button";
+    speakButton.textContent = "说一句话";
+    speakButton.addEventListener("click", () => vpSpeak(vp, speakInput, speakButton, audio, status));
+    speakInput.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") vpSpeak(vp, speakInput, speakButton, audio, status);
+    });
+    speakWrap.append(speakInput, speakButton);
+    actions.append(speakWrap);
+
+    const renameButton = document.createElement("button");
+    renameButton.type = "button";
+    renameButton.className = "tool-button";
+    renameButton.textContent = "重命名";
+    renameButton.addEventListener("click", () => vpInlineRename(head, name, vp, status));
+    actions.append(renameButton);
+
+    if (vp.own) {
+      const deleteButton = document.createElement("button");
+      deleteButton.type = "button";
+      deleteButton.className = "tool-button";
+      deleteButton.textContent = "删除";
+      deleteButton.addEventListener("click", () => vpDelete(vp, deleteButton));
+      actions.append(deleteButton);
+    }
+
+    row.append(head, meta, audio, actions, status);
+    list.append(row);
+  });
+}
+
 /* ================= 打开成品文件夹 ================= */
 
 function flashButton(button, text, restoreAfter = 2600) {
@@ -1565,6 +1972,14 @@ async function init() {
   $("create-voice-host").addEventListener("change", updateCreateCloneWarning);
   $("create-voice-guest").addEventListener("change", updateCreateCloneWarning);
 
+  $("vp-record-button").addEventListener("click", () => {
+    if (vpRecorder.recorder && vpRecorder.recorder.state === "recording") vpStopRecording();
+    else vpStartRecording();
+  });
+  $("vp-record-again").addEventListener("click", vpResetRecording);
+  $("vp-submit").addEventListener("click", vpSubmit);
+  $("vp-import-submit").addEventListener("click", vpImport);
+
   $("translation-provider").addEventListener("change", () => updateModels());
   $("translation-model").addEventListener("change", updateSettingsSummary);
   $("voice-primary").addEventListener("change", updateSettingsSummary);
@@ -1589,6 +2004,7 @@ async function init() {
   applyPreset("balanced");
   updateCloneUI();
   updateCreateMinutes();
+  initVoiceprintRecorder();
   $("rss-url").value = localStorage.getItem("podcastDubber.lastRss") || "";
   showView(currentRoute());
 

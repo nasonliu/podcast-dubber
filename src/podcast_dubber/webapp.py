@@ -50,6 +50,7 @@ from .pipeline import (
 )
 from .rss import fetch_feed
 from .settings import SettingsStore
+from .voiceprints import VoiceprintManager
 from .voices import (
     SpeakerEmbeddingEngine,
     SpeakerIdentityStore,
@@ -61,7 +62,7 @@ from .voices import (
 
 
 WEB_ROOT = Path(__file__).with_name("web")
-MAX_JSON_BYTES = 1024 * 1024
+MAX_JSON_BYTES = 16 * 1024 * 1024
 STAGE_LABELS = {
     "prepare": "下载与标准化",
     "separate": "分离对白与音效",
@@ -1306,6 +1307,7 @@ class PodcastDubberServer(ThreadingHTTPServer):
         self.discovery = DiscoveryService()
         self.registry = JobRegistry(self.root, self.settings)
         self.creator = CreatorRegistry(self.root, self.settings, self.registry._pipeline_lock)
+        self.voiceprints = VoiceprintManager(self.root, self.settings)
 
 
 class PodcastDubberHandler(BaseHTTPRequestHandler):
@@ -1404,6 +1406,13 @@ class PodcastDubberHandler(BaseHTTPRequestHandler):
                 self._json({"feeds": self.server.registry.voice_overview()})
             elif path == "/api/create/voices":
                 self._json(self.server.creator.available_voices())
+            elif path == "/api/voiceprints":
+                self._json(self.server.voiceprints.list())
+            elif path.startswith("/api/voiceprints/import/"):
+                task_id = path.rsplit("/", 1)[-1]
+                self._json(self.server.voiceprints.import_task(task_id))
+            elif path.startswith("/voiceprints-media/"):
+                self._serve_voiceprint_media(path)
             elif path == "/api/create/jobs":
                 self._json({"jobs": self.server.creator.list()})
             elif path.startswith("/api/create/jobs/"):
@@ -1473,6 +1482,56 @@ class PodcastDubberHandler(BaseHTTPRequestHandler):
             elif re.fullmatch(r"/api/create/jobs/[a-z0-9][a-z0-9_-]{0,63}/open-folder", parsed.path):
                 job_id = parsed.path.split("/")[3]
                 self._json(self.server.creator.open_output_folder(job_id))
+            elif parsed.path == "/api/voiceprints":
+                import base64
+
+                audio_b64 = str(payload.get("audio", ""))
+                try:
+                    audio = base64.b64decode(audio_b64)
+                except Exception as exc:
+                    raise WorkflowError("录音数据不是有效的 base64") from exc
+                self._json(
+                    self.server.voiceprints.create_from_recording(
+                        str(payload.get("label", "")),
+                        audio,
+                        str(payload.get("format", "webm")),
+                        enroll_cloud=payload.get("enroll_cloud") is True,
+                    ),
+                    HTTPStatus.CREATED,
+                )
+            elif parsed.path == "/api/voiceprints/import":
+                self._json(
+                    self.server.voiceprints.start_import(
+                        str(payload.get("path", "")),
+                        enroll_cloud=payload.get("enroll_cloud") is True,
+                    ),
+                    HTTPStatus.ACCEPTED,
+                )
+            elif re.fullmatch(
+                r"/api/voiceprints/[a-z0-9][a-z0-9-]{0,63}/person-\d{3}/(rename|speak|delete|reference-url)",
+                parsed.path,
+            ):
+                parts = parsed.path.split("/")
+                feed_key, identity_id, action = parts[3], parts[4], parts[5]
+                if action == "rename":
+                    self._json(
+                        self.server.voiceprints.rename(
+                            feed_key, identity_id, str(payload.get("label", ""))
+                        )
+                        or {"ok": True}
+                    )
+                elif action == "speak":
+                    self._json(
+                        self.server.voiceprints.speak(
+                            feed_key, identity_id, str(payload.get("text", ""))
+                        )
+                    )
+                elif action == "delete":
+                    self._json(
+                        self.server.voiceprints.delete(feed_key, identity_id) or {"ok": True}
+                    )
+                else:
+                    self._json(self.server.voiceprints.reference_url(feed_key, identity_id))
             else:
                 self._error(WorkflowError("接口不存在"), HTTPStatus.NOT_FOUND)
         except WorkflowError as exc:
@@ -1515,6 +1574,16 @@ class PodcastDubberHandler(BaseHTTPRequestHandler):
                 + urllib.parse.quote(mp3_download_name(paths), safe="")
             )
         self._headers(content_type, len(payload), content_disposition=disposition)
+        self.wfile.write(payload)
+
+    def _serve_voiceprint_media(self, path: str) -> None:
+        parts = path.strip("/").split("/")
+        if len(parts) != 3 or parts[0] != "voiceprints-media":
+            raise WorkflowError("无效的媒体地址")
+        file_path = self.server.voiceprints.media_path(parts[1], parts[2])
+        payload = file_path.read_bytes()
+        content_type = mimetypes.guess_type(file_path.name)[0] or "application/octet-stream"
+        self._headers(content_type, len(payload))
         self.wfile.write(payload)
 
     def log_message(self, format: str, *args: Any) -> None:

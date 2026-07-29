@@ -43,6 +43,10 @@
             <span class="nav-label">创作</span>
             <span id="nav-create-dot" class="nav-dot hidden" aria-label="有创作任务在进行"></span>
           </a>
+          <a class="nav-item" href="#/voiceprints" data-view="voiceprints">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 0 1 9 9v2"/><path d="M12 6.8a5.2 5.2 0 0 1 5.2 5.2v3.5"/><path d="M12 10.6a1.4 1.4 0 0 1 1.4 1.4v6"/><path d="M3 11a9 9 0 0 0 3.6 7.2"/><path d="M6.8 12a5.2 5.2 0 0 0 2.4 4.4"/><path d="M10.2 12.4v5.2"/></svg>
+            <span class="nav-label">声纹</span>
+          </a>
           <a class="nav-item" href="#/library" data-view="library">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
             <span class="nav-label">作品</span>
@@ -426,7 +430,82 @@
           </section>
         </section>
 
-        <!-- ========== 屏 5：作品 ========== -->
+        <!-- ========== 屏 5：声纹 ========== -->
+        <section id="view-voiceprints" class="view hidden" aria-labelledby="vp-title">
+          <header class="view-head">
+            <p class="section-kicker">VOICEPRINTS</p>
+            <h1 id="vp-title">声纹</h1>
+            <p class="view-note">录制或导入你的声音，创作节目时可以用自己的声纹说话。</p>
+          </header>
+
+          <div class="vp-stack">
+            <section class="panel vp-card" aria-labelledby="vp-record-title">
+              <h2 id="vp-record-title" class="vp-card-title">录制声纹</h2>
+              <p class="vp-notice">请录制 15–60 秒（建议约 30 秒）清晰人声，环境尽量安静，距离麦克风一臂远。朗读下面任意一段文字即可。</p>
+              <div class="vp-reading">
+                <strong>朗读文本 · 一</strong>
+                大家好，我是佳禾，今年三十二岁，住在上海。今天早上我七点起床，先喝了一杯咖啡，然后看了两条新闻。上午十点我有个会，中午约了朋友在公司附近吃饭，大概十二点半。下午打算写三个小时的稿子，晚上八点去健身房。如果下雨，我就改成在家看一集纪录片，顺便把明天要讲的提纲过一遍。
+              </div>
+              <div class="vp-reading">
+                <strong>朗读文本 · 二</strong>
+                我特别喜欢我这台旧咖啡机，是二〇一九年买的，花了大概六百块。它每天早上七点半准时开工，两分钟就能出一杯热美式。我用了五年多，只换过一次零件。朋友来家里，我都会给他们做一杯，顺便聊聊最近看的书。对我来说，它不只是一个机器，更像是一天开始的仪式。
+              </div>
+              <p id="vp-record-unsupported" class="vp-notice hidden">当前环境不支持录音，请改用下方导入音频。</p>
+              <div id="vp-recorder-ui">
+                <div class="vp-recorder-row">
+                  <button id="vp-record-button" class="resume-button" type="button">开始录音</button>
+                  <span id="vp-record-timer" class="vp-timer">0 秒</span>
+                  <button id="vp-record-again" class="tool-button hidden" type="button">重录</button>
+                </div>
+                <audio id="vp-record-playback" class="hidden" controls preload="metadata"></audio>
+                <p id="vp-record-status" class="vp-status-line" role="status"></p>
+              </div>
+              <div class="create-row">
+                <label>声纹名称
+                  <input id="vp-label" type="text" value="我的声音" maxlength="40" autocomplete="off">
+                </label>
+                <label class="loudness-toggle">
+                  <input id="vp-enroll-cloud" type="checkbox">
+                  <span><strong>同时注册云端克隆</strong><small>约 0.01 元/个；需要千问 Key，并在「设置 → 声音克隆」勾选授权</small></span>
+                </label>
+              </div>
+              <div class="create-actions">
+                <button id="vp-submit" class="start-button compact" type="button" disabled><span>保存声纹</span><b aria-hidden="true">→</b></button>
+              </div>
+              <div id="vp-submit-message" class="form-message" role="alert"></div>
+            </section>
+
+            <section class="panel vp-card" aria-labelledby="vp-import-title">
+              <h2 id="vp-import-title" class="vp-card-title">导入音频</h2>
+              <p class="vp-notice">导入一段包含人声的音频，系统自动按静音切分并识别其中有几个不同声纹。要求：至少 3 分钟清晰人声（建议 5–10 分钟以上效果更好），最长 2 小时；单人多人皆可。</p>
+              <label>音频文件路径
+                <input id="vp-import-path" type="text" autocomplete="off" placeholder="C:\Users\jhliu\Documents\podcast-dubber\test.mp3">
+              </label>
+              <label class="loudness-toggle">
+                <input id="vp-import-enroll-cloud" type="checkbox">
+                <span><strong>同时注册云端克隆</strong><small>约 0.01 元/个；需要千问 Key，并在「设置 → 声音克隆」勾选授权</small></span>
+              </label>
+              <div class="create-actions">
+                <button id="vp-import-submit" class="start-button compact" type="button"><span>开始识别</span><b aria-hidden="true">→</b></button>
+              </div>
+              <div id="vp-import-progress-wrap" class="hidden">
+                <div class="progress-track vp-import-track"><i id="vp-import-bar"></i></div>
+                <p id="vp-import-detail" class="vp-status-line" role="status">正在准备…</p>
+              </div>
+              <div id="vp-import-message" class="form-message" role="alert"></div>
+            </section>
+
+            <section class="panel vp-card" aria-labelledby="vp-list-title">
+              <div class="staged-head">
+                <h2 id="vp-list-title" class="vp-card-title">声纹库</h2>
+                <span id="vp-local-status" class="vp-status-line">本机克隆服务：检测中…</span>
+              </div>
+              <div id="vp-list" class="vp-list-rows"><p class="empty-state">还没有声纹。</p></div>
+            </section>
+          </div>
+        </section>
+
+        <!-- ========== 屏 6：作品 ========== -->
         <section id="view-library" class="view hidden" aria-labelledby="history-title">
           <header class="view-head row">
             <div>
@@ -439,7 +518,7 @@
           <div id="history-list" class="history-list"><p class="empty-state">还没有作品。</p></div>
         </section>
 
-        <!-- ========== 屏 6：设置 ========== -->
+        <!-- ========== 屏 7：设置 ========== -->
         <section id="view-settings" class="view hidden" aria-labelledby="settings-title">
           <header class="view-head">
             <p class="section-kicker">SETTINGS</p>

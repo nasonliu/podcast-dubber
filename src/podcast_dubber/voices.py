@@ -311,6 +311,68 @@ class SpeakerIdentityStore:
             atomic_write_json(self.path, data)
             return result
 
+    def add_identity(
+        self,
+        feed_key: str,
+        feed_title: str,
+        label: str,
+        embedding: list[float],
+    ) -> dict[str, Any]:
+        """Register a user-supplied voiceprint as a new identity; returns its public view."""
+        normalized = _normalize_embedding(embedding)
+        label = label.strip()
+        if not label or len(label) > 60:
+            raise WorkflowError("声纹名称必须是 1-60 个字符")
+        with self._lock:
+            data = self._load()
+            feed = data.setdefault("feeds", {}).setdefault(
+                feed_key,
+                {"feed_title": feed_title, "identities": {}, "episodes": {}},
+            )
+            feed["feed_title"] = feed_title or str(feed.get("feed_title", ""))
+            identities = feed.setdefault("identities", {})
+            identity_id = self._next_identity_id(identities)
+            now = _now_iso()
+            identities[identity_id] = {
+                "label": label,
+                "embedding": normalized,
+                "sample_count": 1,
+                "created_at": now,
+                "updated_at": now,
+                "last_score": None,
+            }
+            atomic_write_json(self.path, data)
+            return {"identity_id": identity_id, "label": label}
+
+    def rename_identity(self, feed_key: str, identity_id: str, label: str) -> None:
+        label = label.strip()
+        if not label or len(label) > 60:
+            raise WorkflowError("声纹名称必须是 1-60 个字符")
+        with self._lock:
+            data = self._load()
+            identity = (
+                data.get("feeds", {}).get(feed_key, {}).get("identities", {}).get(identity_id)
+            )
+            if not isinstance(identity, dict):
+                raise WorkflowError("找不到该声纹")
+            identity["label"] = label
+            identity["updated_at"] = _now_iso()
+            atomic_write_json(self.path, data)
+
+    def delete_identity(self, feed_key: str, identity_id: str) -> None:
+        with self._lock:
+            data = self._load()
+            feed = data.get("feeds", {}).get(feed_key)
+            if not isinstance(feed, dict) or identity_id not in feed.get("identities", {}):
+                raise WorkflowError("找不到该声纹")
+            feed["identities"].pop(identity_id, None)
+            for mapping in feed.get("episodes", {}).values():
+                if isinstance(mapping, dict):
+                    for speaker, entry in list(mapping.items()):
+                        if isinstance(entry, dict) and entry.get("identity_id") == identity_id:
+                            mapping.pop(speaker, None)
+            atomic_write_json(self.path, data)
+
     def public_feeds(self) -> dict[str, Any]:
         """Return non-biometric identity metadata for the local web interface."""
         with self._lock:
@@ -480,6 +542,16 @@ class SpeakerVoiceStore:
                 record["ref_audio"] = str(entry["ref_audio"])
             feed.setdefault("speakers", {})[speaker] = record
             atomic_write_json(self.path, data)
+
+    def delete_speaker_entry(self, feed_key: str, speaker: str) -> None:
+        with self._lock:
+            data = self._load()
+            feed = data.get(feed_key)
+            if not isinstance(feed, dict):
+                return
+            if speaker in feed.get("speakers", {}):
+                feed["speakers"].pop(speaker, None)
+                atomic_write_json(self.path, data)
 
 
 def _select_reference_segments(
