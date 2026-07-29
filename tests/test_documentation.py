@@ -33,6 +33,7 @@ CLI_COMMANDS = (
     "mix",
     "status",
     "serve",
+    "app",
 )
 
 
@@ -44,7 +45,23 @@ class DocumentationTests(unittest.TestCase):
     def test_local_markdown_links_resolve(self):
         failures = []
         for path in ROOT.rglob("*.md"):
-            if any(part in {".git", ".pytest_cache", "work", "outputs"} for part in path.parts):
+            if any(
+                part
+                in {
+                    ".git",
+                    ".pytest_cache",
+                    ".venv",
+                    ".venv-tts",
+                    "vendor",
+                    "models",
+                    "build",
+                    "dist",
+                    "node_modules",
+                    "work",
+                    "outputs",
+                }
+                for part in path.parts
+            ):
                 continue
             text = path.read_text(encoding="utf-8")
             for target in re.findall(r"!?(?:\[[^\]]*\])\(([^)]+)\)", text):

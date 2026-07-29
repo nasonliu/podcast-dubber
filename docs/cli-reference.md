@@ -241,6 +241,16 @@ podcast-dubber serve [--host 127.0.0.1] [--port 8765]
 
 默认只监听本机。网页当前集成 macOS 钥匙串，不建议暴露到局域网或公网。
 
+## `app`
+
+在本机窗口中打开同一个界面（Windows 上基于系统自带的 Edge WebView2）：
+
+```bash
+podcast-dubber app
+```
+
+服务改为监听临时端口；未安装 pywebview（`pip install -e '.[desktop]'`）时回退为打开系统浏览器。打包成免安装 exe 见项目根 README 的 Windows 桌面应用章节。
+
 ## 模型环境变量
 
 ```bash
